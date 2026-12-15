@@ -5,3 +5,4 @@
 pub mod bait;
 pub mod store;
 pub mod planter;
+pub mod classify;
