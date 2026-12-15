@@ -756,6 +756,7 @@ pub fn run() {
             commands::canary_open_cfa_settings,
             commands::canary_pause,
             commands::canary_check_now,
+            commands::canary_show_alert,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Canary")

@@ -268,6 +268,15 @@ pub fn canary_pause(app: AppHandle, state: State<'_, AppState>, minutes: u64) ->
 }
 
 #[tauri::command]
+pub fn canary_show_alert(app: AppHandle, state: State<'_, AppState>) -> Value {
+    if lock(&state.pending).is_none() {
+        return json!({ "ok": false, "error": "no_alert" });
+    }
+    crate::alert::show(&app);
+    ok(json!({}))
+}
+
+#[tauri::command]
 pub fn canary_check_now(state: State<'_, AppState>) -> Value {
     state.engine.check_now();
     ok(json!({}))

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="void-glow-app.css" />
   <link rel="stylesheet" href="hub-chrome.css" />
   <link rel="stylesheet" href="support-crypto.css" />
+  <link rel="stylesheet" href="canary.css" />
 </head>
 <body data-tool-title="Canary" class="theme-void-glow">
   <header class="pcd-nav" id="hubTitlebar">
@@ -80,11 +81,68 @@
         </div>
       </div>
 
-      <!-- Accueil propre à l'app (ruleshub : pas d'Accueil cloné, pas de kicker « · Void Glow »). -->
-      <section class="panel home-panel" id="home">
-        <h3 data-i18n="homeTitle">Bienvenue</h3>
-        <p data-i18n="homeBody">Squelette généré par new-app. Remplace ce bloc par le contenu de Canary.</p>
-      </section>
+      <nav class="cy-tabs" role="tablist" aria-label="Sections" data-i18n-aria="tabsAria">
+        <button type="button" class="cy-tab is-active" role="tab" data-tab="status" aria-selected="true" data-i18n="tabStatus">État</button>
+        <button type="button" class="cy-tab" role="tab" data-tab="traps" aria-selected="false" data-i18n="tabTraps">Pièges</button>
+        <button type="button" class="cy-tab" role="tab" data-tab="journal" aria-selected="false" data-i18n="tabJournal">Journal</button>
+        <button type="button" class="cy-tab" role="tab" data-tab="settings" aria-selected="false" data-i18n="tabSettings">Réglages</button>
+      </nav>
+
+      <!-- Accueil propre à l'app : l'état de la surveillance. -->
+      <div class="cy-page" id="page-status">
+        <section class="panel cy-state cy-ok" id="cyState" aria-live="polite">
+          <span class="cy-dot" aria-hidden="true"></span>
+          <div class="cy-state-text">
+            <h3 id="cyStateTitle" data-i18n="stOk">Surveillance active</h3>
+            <p><span id="cyStateTraps"></span> · <span id="cyStateFolders"></span></p>
+            <p class="cy-muted" id="cyStateCheck"></p>
+          </div>
+          <div class="cy-state-actions">
+            <button type="button" class="btn accent" id="btnShowAlert" hidden data-i18n="btnShowAlert">Voir l'alerte</button>
+            <button type="button" class="btn accent" id="btnCheckNow" data-i18n="btnCheckNow">Vérifier maintenant</button>
+            <button type="button" class="btn ghost" id="btnPause" data-i18n="btnPause">Pause 1 heure</button>
+          </div>
+        </section>
+        <section class="panel cy-warn" id="cyBlocked" hidden>
+          <h3 data-i18n="blockedTitle">Windows bloque Canary dans certains dossiers</h3>
+          <p data-i18n="blockedBody">La protection contre les rançongiciels de Windows (accès contrôlé aux dossiers) empêche Canary d'y poser ses pièges. Autorise Canary dans cette protection, ou retire ces dossiers.</p>
+          <p class="cy-muted" id="cyBlockedList"></p>
+          <button type="button" class="btn accent" id="btnCfa" data-i18n="btnCfa">Ouvrir la protection de Windows</button>
+        </section>
+        <section class="panel cy-how">
+          <h3 data-i18n="howTitle">Comment ça marche</h3>
+          <ol>
+            <li data-i18n="how1">Canary pose quelques faux documents (mots de passe, comptes, contrat) dans tes dossiers.</li>
+            <li data-i18n="how2">Tu n'as aucune raison de les ouvrir. Un rançongiciel, lui, chiffre tout ce qu'il trouve.</li>
+            <li data-i18n="how3">Dès qu'un piège est modifié, renommé ou supprimé, une alerte apparaît avec le programme suspect : Bloquer ou Passer.</li>
+          </ol>
+          <p class="cy-muted" data-i18n="howNote">Canary ne remplace pas un antivirus ni une sauvegarde : il prévient tôt, pour limiter les dégâts.</p>
+        </section>
+      </div>
+
+      <div class="cy-page" id="page-traps" hidden>
+        <div class="cy-toolbar">
+          <button type="button" class="btn accent" id="btnAddFolder" data-i18n="btnAddFolder">Ajouter un dossier</button>
+          <button type="button" class="btn ghost" id="btnReplant" data-i18n="btnReplant">Reposer tous les pièges</button>
+        </div>
+        <div id="cyFolders" class="cy-folders"></div>
+      </div>
+
+      <div class="cy-page" id="page-journal" hidden>
+        <div class="cy-toolbar">
+          <button type="button" class="btn ghost" id="btnJournalRefresh" data-i18n="btnRefresh">Actualiser</button>
+        </div>
+        <ul id="cyJournal" class="cy-journal"></ul>
+      </div>
+
+      <div class="cy-page" id="page-settings" hidden>
+        <section class="panel cy-settings">
+          <label class="cy-switch"><input type="checkbox" id="set-sound" /> <span data-i18n="setSound">Jouer un son d'alerte</span></label>
+          <label class="cy-switch"><input type="checkbox" id="set-autostart" /> <span data-i18n="setAutostart">Démarrer Canary avec Windows</span></label>
+          <label class="cy-switch"><input type="checkbox" id="set-hidden" /> <span data-i18n="setHidden">Cacher les fichiers-pièges</span></label>
+          <p class="cy-muted" data-i18n="setHiddenNote">Visibles, les pièges attirent davantage les rançongiciels. Cachés, tu ne les vois plus dans l'Explorateur.</p>
+        </section>
+      </div>
       <p class="status" id="status"></p>
     </div>
   </div>
@@ -134,6 +192,7 @@
   <script src="support-links.js"></script>
   <script src="support-crypto.js"></script>
   <script src="i18n.js"></script>
+  <script src="canary.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

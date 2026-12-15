@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Mr-Aurevo-X -->
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'" />
+  <title>Canary</title>
+  <link rel="stylesheet" href="vendor/pc-command-kit/fonts/fonts.css" />
+  <link rel="stylesheet" href="alert.css" />
+</head>
+<body>
+  <main class="al" role="alertdialog" aria-labelledby="alTitle" aria-describedby="alWho">
+    <header class="al-head" data-tauri-drag-region>
+      <span class="al-icon" aria-hidden="true">!</span>
+      <h1 id="alTitle" data-tauri-drag-region data-i18n="alTitle">Un piège a été touché !</h1>
+    </header>
+    <p class="al-who" id="alWho"></p>
+    <p class="al-path" id="alExe"></p>
+    <ul class="al-traps" id="alTraps"></ul>
+    <p class="al-hint" id="alHint" data-i18n="alHint">Bloquer : arrête ce programme et remet les pièges. Passer : remet les pièges sans rien arrêter.</p>
+    <p class="al-result" id="alResult" hidden></p>
+    <div class="al-actions" id="alActions">
+      <button type="button" class="al-btn al-block" id="btnBlock" data-i18n="alBlock">Bloquer</button>
+      <button type="button" class="al-btn al-pass" id="btnPass" data-i18n="alPass">Passer</button>
+    </div>
+    <div class="al-actions" id="alAfter" hidden>
+      <button type="button" class="al-btn al-block" id="btnElevate" hidden data-i18n="alElevate">Arrêter en administrateur</button>
+      <button type="button" class="al-btn al-pass" id="btnClose" data-i18n="alClose">Fermer</button>
+    </div>
+  </main>
+  <script src="tauri-bridge.js"></script>
+  <script src="i18n.js"></script>
+  <script src="alert.js"></script>
+</body>
+</html>

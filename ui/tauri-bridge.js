@@ -99,6 +99,7 @@
     canary_open_cfa_settings: guard(() => invoke("canary_open_cfa_settings")),
     canary_pause: guard((minutes) => invoke("canary_pause", { minutes: Math.max(0, Number(minutes) || 0) })),
     canary_check_now: guard(() => invoke("canary_check_now")),
+    canary_show_alert: guard(() => invoke("canary_show_alert")),
     // Backend events ("canary-changed", "alert-updated") → callback.
     on_event: (name, cb) => (T.event && T.event.listen ? T.event.listen(String(name), () => cb()) : Promise.resolve(() => {})),
     window_hide: guard(async () => { await win().close(); return ok(); }),
