@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Mr-Aurevo-X
+
+//! Canary detection core. No Tauri import here: Sentinel / Nexus can reuse it.

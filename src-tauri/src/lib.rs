@@ -10,6 +10,8 @@
 //! links, crypto donations and the GitHub version check (the only network call,
 //! opt-out). Add your own commands below and register them in `run()`.
 
+pub mod core;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
