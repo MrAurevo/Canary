@@ -59,13 +59,21 @@ impl TrapStore {
     }
 }
 
-/// Load a JSON file. Missing → default. Unreadable or corrupt → the file is renamed
-/// `<name>.bad` and the default is returned, so a bad file never stops the app.
+/// Load a JSON file. Missing → default. Corrupt → the file is renamed `<name>.bad` and the
+/// default is returned, so a bad file never stops the app. Unreadable (held by an antivirus
+/// or a backup tool) → retried, then the default, but the file is left as it is.
 pub fn load_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let text = match fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return T::default(),
-        Err(_) => String::new(),
+    let mut tries = 0;
+    let text = loop {
+        match fs::read_to_string(path) {
+            Ok(t) => break t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return T::default(),
+            Err(_) if tries < 3 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            Err(_) => return T::default(),
+        }
     };
     match serde_json::from_str(&text) {
         Ok(v) => v,
@@ -117,6 +125,17 @@ pub fn trap_id(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_json_is_not_renamed() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("x.json");
+        std::fs::create_dir(&p).unwrap(); // a read error that is not "missing"
+        let v: Vec<u32> = load_json_or_default(&p);
+        assert!(v.is_empty());
+        assert!(p.is_dir(), "kept in place");
+        assert!(!d.path().join("x.json.bad").exists());
+    }
 
     #[test]
     fn store_roundtrip_and_upsert() {

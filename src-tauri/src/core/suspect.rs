@@ -72,8 +72,23 @@ fn is_sync(name: &str) -> bool {
     SYNC_TOOLS.iter().any(|t| t.eq_ignore_ascii_case(name))
 }
 
+/// Is this trusted-by-name process the real one? Sync tools must carry their vendor's
+/// signature-free version info (CompanyName); a protected system process whose exe path
+/// cannot be read is taken as genuine.
+fn genuine(s: &IoSample) -> bool {
+    match &s.exe {
+        Some(p) => publisher_of(p).is_some_and(|c| ["Microsoft", "Dropbox", "Google"].iter().any(|v| c.contains(v))),
+        None => !is_sync(&s.name),
+    }
+}
+
 /// Rank writers between two samples.
 pub fn rank(before: &[IoSample], after: &[IoSample], self_pid: u32) -> Ranking {
+    rank_with(before, after, self_pid, &genuine)
+}
+
+/// `rank` with the check that a trusted name is the real program.
+pub fn rank_with(before: &[IoSample], after: &[IoSample], self_pid: u32, genuine: &dyn Fn(&IoSample) -> bool) -> Ranking {
     let prev: HashMap<(u32, u64), u64> = before.iter().map(|s| ((s.pid, s.start_time), s.written)).collect();
     let mut writers: Vec<(&IoSample, u64)> = after
         .iter()
@@ -84,8 +99,10 @@ pub fn rank(before: &[IoSample], after: &[IoSample], self_pid: u32) -> Ranking {
             (d > 0 && s.pid != 0 && s.pid != 4 && s.pid != self_pid).then_some((s, d))
         })
         .collect();
-    let sync_wrote = writers.iter().any(|(s, _)| is_sync(&s.name));
-    writers.retain(|(s, _)| !is_trusted(&s.name));
+    // A file named OneDrive.exe in a temp folder is not OneDrive.
+    let trusted = |s: &IoSample| is_trusted(&s.name) && genuine(s);
+    let sync_wrote = writers.iter().any(|(s, _)| is_sync(&s.name) && trusted(s));
+    writers.retain(|(s, _)| !trusted(s));
     writers.sort_by(|a, b| b.1.cmp(&a.1));
 
     let to_suspect = |(s, d): &(&IoSample, u64)| Suspect {
@@ -241,6 +258,18 @@ mod tests {
     }
 
     #[test]
+    fn fake_sync_tool_is_a_suspect() {
+        let s = |pid, name: &str, w| IoSample { pid, name: name.into(), exe: None, start_time: 1, written: w };
+        let before = vec![s(10, "OneDrive.exe", 0)];
+        let after = vec![s(10, "OneDrive.exe", 5_000_000)];
+        let r = rank_with(&before, &after, 1, &|_| false);
+        assert_eq!(r.verdict, Verdict::Process);
+        assert_eq!(r.top.unwrap().name, "OneDrive.exe");
+        let r = rank_with(&before, &after, 1, &|_| true);
+        assert_eq!(r.verdict, Verdict::SyncOnly);
+    }
+
+    #[test]
     fn rank_picks_biggest_writer() {
         let b = [s(10, "a.exe", 1, 100), s(11, "evil.exe", 1, 0), s(12, "c.exe", 1, 0), s(13, "d.exe", 1, 0)];
         let a = [s(10, "a.exe", 1, 200), s(11, "evil.exe", 1, 9_000_000), s(12, "c.exe", 1, 50), s(13, "d.exe", 1, 10)];
@@ -269,7 +298,7 @@ mod tests {
 
     #[test]
     fn rank_sync_only_verdict() {
-        let r = rank(&[s(40, "OneDrive.exe", 1, 0)], &[s(40, "OneDrive.exe", 1, 10)], 1);
+        let r = rank_with(&[s(40, "OneDrive.exe", 1, 0)], &[s(40, "OneDrive.exe", 1, 10)], 1, &|_| true);
         assert_eq!(r.verdict, Verdict::SyncOnly);
         assert!(r.top.is_none());
     }

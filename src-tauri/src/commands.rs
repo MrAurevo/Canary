@@ -225,9 +225,12 @@ pub fn canary_alert_decide(app: AppHandle, state: State<'_, AppState>, action: S
         return json!({ "ok": false, "error": "no_alert" });
     };
     let action = if action == "block" { Action::Block } else { Action::Pass };
-    let result = state.engine.resolve(p.incident.id, action);
-    for id in &p.extra_ids {
-        state.engine.resolve(*id, action);
+    // Block stops the suspect on screen only; the merged incidents just get their traps back.
+    let result = state.engine.resolve(p.shown_id, action);
+    for id in std::iter::once(p.incident.id).chain(p.extra_ids.iter().copied()) {
+        if id != p.shown_id {
+            state.engine.resolve_restore(id, action);
+        }
     }
     *lock(&state.last_denied) = if result == Some(BlockResult::Denied) { p.incident.ranking.top.clone() } else { None };
     refresh(&app);

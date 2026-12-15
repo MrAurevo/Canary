@@ -137,7 +137,8 @@ pub fn plant_some(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool, skip
     let mut err = None;
     for (name, kind) in bait_set(lang) {
         let path = folder.join(name);
-        if skip(&path) {
+        // A file already there that is not one of our traps is the user's: never overwrite it.
+        if skip(&path) || path.exists() {
             continue;
         }
         match write_one(folder, path, kind, lang, data_dir, hidden) {
@@ -174,6 +175,21 @@ pub fn remove(rec: &TrapRecord, data_dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Delete a trap only if it still holds the bait Canary wrote; a changed file is the
+/// user's (or evidence) and stays. The backup copy always goes. Returns whether the trap
+/// file is gone.
+pub fn remove_if_unchanged(rec: &TrapRecord, data_dir: &Path) -> bool {
+    let _ = fs::remove_file(backup_path(data_dir, &rec.id));
+    if !rec.path.exists() {
+        return true;
+    }
+    if super::store::hash_file(&rec.path).ok().map(|(h, _)| h).as_deref() != Some(rec.sha256.as_str()) {
+        return false;
+    }
+    let _ = set_hidden(&rec.path, false);
+    fs::remove_file(&rec.path).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,6 +197,27 @@ mod tests {
 
     fn dirs() -> (tempfile::TempDir, tempfile::TempDir) {
         (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap())
+    }
+
+    #[test]
+    fn plant_never_overwrites_existing_file() {
+        let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (name, _) = bait_set(Lang::Fr)[0];
+        std::fs::write(f.path().join(name), b"my real passwords").unwrap();
+        let recs = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
+        assert_eq!(std::fs::read(f.path().join(name)).unwrap(), b"my real passwords");
+        assert!(recs.iter().all(|r| r.path != f.path().join(name)));
+    }
+
+    #[test]
+    fn remove_if_unchanged_keeps_edited_trap() {
+        let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let recs = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
+        std::fs::write(&recs[0].path, b"edited").unwrap();
+        assert!(!remove_if_unchanged(&recs[0], d.path()));
+        assert!(recs[0].path.exists());
+        assert!(remove_if_unchanged(&recs[1], d.path()));
+        assert!(!recs[1].path.exists());
     }
 
     #[test]
@@ -218,12 +255,13 @@ mod tests {
     #[test]
     fn plant_readonly_file_is_blocked() {
         let (f, d) = dirs();
-        let p = f.path().join("!Mots de passe.txt");
-        fs::write(&p, b"x").unwrap();
+        // Windows refusing the write (read-only, Controlled folder access) reads as Blocked.
+        let rec = plant(f.path(), Lang::Fr, d.path(), false).unwrap().remove(0);
+        let p = rec.path.clone();
         let mut perm = fs::metadata(&p).unwrap().permissions();
         perm.set_readonly(true);
         fs::set_permissions(&p, perm.clone()).unwrap();
-        let r = plant(f.path(), Lang::Fr, d.path(), false);
+        let r = restore(&rec, d.path(), Lang::Fr, false);
         assert!(matches!(r, Err(PlantError::Blocked(_))), "{r:?}");
         #[allow(clippy::permissions_set_readonly_false)]
         perm.set_readonly(false);

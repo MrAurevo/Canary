@@ -95,7 +95,10 @@ struct Shared {
     on_incident: IncidentFn,
     on_change: ChangeFn,
     stop: AtomicBool,
-    force_check: AtomicBool,
+    /// Set when events were lost (full channel, overflow): run the full check now.
+    force_check: Arc<AtomicBool>,
+    /// Set when the watcher reported an error or a watched folder vanished: re-arm watches.
+    rewatch: Arc<AtomicBool>,
 }
 
 pub struct Engine {
@@ -203,7 +206,9 @@ impl Engine {
     pub fn start(cfg: EngineConfig, on_incident: IncidentFn, on_change: ChangeFn) -> Engine {
         let store = TrapStore::load(&cfg.data_dir);
         let (tx, rx) = sync_channel::<notify::Event>(CHANNEL_CAP);
-        let watcher = make_watcher(tx);
+        let force_check = Arc::new(AtomicBool::new(false));
+        let rewatch = Arc::new(AtomicBool::new(false));
+        let watcher = make_watcher(tx, force_check.clone(), rewatch.clone());
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
                 cfg,
@@ -222,7 +227,8 @@ impl Engine {
             on_incident,
             on_change,
             stop: AtomicBool::new(false),
-            force_check: AtomicBool::new(false),
+            force_check,
+            rewatch,
         });
         // Startup: integrity check first (what happened while closed), then plant and watch.
         {
@@ -312,7 +318,7 @@ impl Engine {
             for f in &gone {
                 let recs: Vec<TrapRecord> = g.store.traps.iter().filter(|t| &t.folder == f).cloned().collect();
                 for r in recs {
-                    let _ = planter::remove(&r, &g.cfg.data_dir);
+                    planter::remove_if_unchanged(&r, &g.cfg.data_dir);
                 }
                 g.store.traps.retain(|t| &t.folder != f);
                 g.folder_states.remove(f);
@@ -365,6 +371,8 @@ impl Engine {
         for p in paths {
             let _ = planter::set_hidden(&p, hidden);
         }
+        drop(g);
+        (self.shared.on_change)();
     }
 
     pub fn pending(&self, id: u64) -> Option<Incident> {
@@ -373,8 +381,19 @@ impl Engine {
 
     /// Apply the user's decision. `None` for Pass, the stop result for Block.
     pub fn resolve(&self, incident_id: u64, action: Action) -> Option<BlockResult> {
+        self.resolve_inner(incident_id, action, true)
+    }
+
+    /// Like `resolve`, but never stops a process: for incidents merged into an alert whose
+    /// suspect on screen came from another incident.
+    pub fn resolve_restore(&self, incident_id: u64, action: Action) {
+        self.resolve_inner(incident_id, action, false);
+    }
+
+    fn resolve_inner(&self, incident_id: u64, action: Action, kill: bool) -> Option<BlockResult> {
         let inc = lock(&self.shared.inner).pending.remove(&incident_id)?;
         let result = match action {
+            Action::Block if !kill => None,
             Action::Block => Some(match (&inc.ranking.verdict, &inc.ranking.top) {
                 (Verdict::Process, Some(s)) => terminate(s.pid, s.start_time),
                 _ => BlockResult::NotAllowed,
@@ -401,11 +420,21 @@ impl Engine {
     }
 }
 
-fn make_watcher(tx: SyncSender<notify::Event>) -> Option<RecommendedWatcher> {
-    notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        if let Ok(ev) = res {
-            // Bounded: in a burst, extra events are dropped; traps are rechecked anyway.
-            let _ = tx.try_send(ev);
+fn make_watcher(tx: SyncSender<notify::Event>, force: Arc<AtomicBool>, rewatch: Arc<AtomicBool>) -> Option<RecommendedWatcher> {
+    notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+        Ok(ev) => {
+            // Windows' buffer overflowed (a burst): some changes were never reported.
+            if ev.need_rescan() {
+                force.store(true, Ordering::SeqCst);
+            }
+            // Bounded: in a burst, extra events are dropped, and the full check runs at once.
+            if tx.try_send(ev).is_err() {
+                force.store(true, Ordering::SeqCst);
+            }
+        }
+        Err(_) => {
+            rewatch.store(true, Ordering::SeqCst);
+            force.store(true, Ordering::SeqCst);
         }
     })
     .ok()
@@ -463,6 +492,11 @@ fn handle_event_inner(s: &Shared, ev: notify::Event) -> bool {
             return !was_open && g.grouper.is_open();
         }
         EventKind::Access(_) => return false,
+        EventKind::Remove(_) if ev.paths.iter().any(|p| g.watched.contains(p)) => {
+            // The watched folder itself went away: Windows drops the watch with it.
+            s.rewatch.store(true, Ordering::SeqCst);
+            s.force_check.store(true, Ordering::SeqCst);
+        }
         _ => {}
     }
     for p in &ev.paths {
@@ -559,6 +593,24 @@ fn clock_loop(s: Arc<Shared>) {
         }
         was_paused = paused;
 
+        if s.rewatch.swap(false, Ordering::SeqCst) {
+            let mut g = lock(&s.inner);
+            let folders = g.cfg.folders.clone();
+            for f in &folders {
+                g.unwatch(f);
+                if !f.is_dir() {
+                    g.folder_states.insert(f.clone(), FolderState::Unavailable);
+                }
+            }
+        }
+        // A folder that was gone is back (disk plugged in again): don't wait 10 minutes.
+        {
+            let g = lock(&s.inner);
+            if g.folder_states.iter().any(|(f, st)| *st == FolderState::Unavailable && f.is_dir()) {
+                s.force_check.store(true, Ordering::SeqCst);
+            }
+        }
+
         if paused || (last_full.elapsed() < FULL_CHECK_EVERY && !s.force_check.swap(false, Ordering::SeqCst)) {
             continue;
         }
@@ -570,11 +622,10 @@ fn clock_loop(s: Arc<Shared>) {
             for f in folders {
                 let state = g.folder_states.get(&f).copied();
                 if state == Some(FolderState::Unavailable) && f.is_dir() {
-                    let stale: Vec<TrapRecord> = g.store.traps.iter().filter(|t| t.folder == f).cloned().collect();
-                    for r in stale {
-                        let _ = planter::remove(&r, &g.cfg.data_dir);
-                    }
-                    g.store.traps.retain(|t| t.folder != f);
+                    // Missing traps (another disk, an emptied folder) are planted again. Traps
+                    // still there stay recorded: a changed one is reported just below.
+                    g.store.traps.retain(|t| t.folder != f || t.path.exists());
+                    g.folder_states.insert(f.clone(), FolderState::Ok);
                 }
                 if state != Some(FolderState::Ok) || !g.watched.contains(&f) {
                     g.ensure_folder(&f);

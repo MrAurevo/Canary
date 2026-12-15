@@ -16,10 +16,12 @@ pub const ALERT_H: f64 = 330.0;
 const MARGIN: f64 = 16.0;
 
 /// The alert on screen: the first incident, plus the ids of incidents merged into it.
+/// `shown_id` is the incident whose suspect is displayed: Block stops that one only.
 #[derive(Debug, Clone, Serialize)]
 pub struct PendingAlert {
     pub incident: Incident,
     pub extra_ids: Vec<u64>,
+    pub shown_id: u64,
 }
 
 pub type Pending = Arc<Mutex<Option<PendingAlert>>>;
@@ -27,7 +29,7 @@ pub type Pending = Arc<Mutex<Option<PendingAlert>>>;
 /// A new incident while an alert is open joins it (more traps), instead of a 2nd window.
 pub fn merge(pending: &mut Option<PendingAlert>, inc: Incident) {
     match pending {
-        None => *pending = Some(PendingAlert { incident: inc, extra_ids: vec![] }),
+        None => *pending = Some(PendingAlert { shown_id: inc.id, incident: inc, extra_ids: vec![] }),
         Some(p) => {
             p.extra_ids.push(inc.id);
             for h in inc.hits {
@@ -36,6 +38,7 @@ pub fn merge(pending: &mut Option<PendingAlert>, inc: Incident) {
                 }
             }
             if p.incident.ranking.top.is_none() && inc.ranking.top.is_some() {
+                p.shown_id = inc.id;
                 p.incident.ranking = inc.ranking;
             }
             p.incident.while_closed &= inc.while_closed;
@@ -116,6 +119,17 @@ mod tests {
         assert_eq!(p.incident.id, 1);
         assert_eq!(p.extra_ids, vec![2, 3]);
         assert_eq!(p.incident.hits.len(), 2);
+        assert_eq!(p.incident.ranking.top.unwrap().name, "evil.exe");
+    }
+
+    #[test]
+    fn merge_tracks_which_incident_is_shown() {
+        let mut p = None;
+        merge(&mut p, inc(1, "a", None));
+        merge(&mut p, inc(2, "b", Some("evil.exe")));
+        merge(&mut p, inc(3, "c", Some("other.exe")));
+        let p = p.unwrap();
+        assert_eq!(p.shown_id, 2);
         assert_eq!(p.incident.ranking.top.unwrap().name, "evil.exe");
     }
 

@@ -184,3 +184,34 @@ fn engine_remove_trap_is_not_replanted() {
     no_more(&rx, 2);
     e.stop();
 }
+
+fn rename_retry(a: &Path, b: &Path) {
+    for _ in 0..30 {
+        if fs::rename(a, b).is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    panic!("could not rename {}", a.display());
+}
+
+#[test]
+fn engine_disk_back_with_encrypted_trap_alerts_and_keeps_file() {
+    let rig = Rig::new();
+    let sub = rig.folder.path().join("usb");
+    let away = rig.folder.path().join("usb-elsewhere");
+    fs::create_dir(&sub).unwrap();
+    let (e, rx) = rig.start_with(vec![sub.clone()]);
+    // Unplugged: the folder vanishes; meanwhile the trap is encrypted on another PC.
+    rename_retry(&sub, &away);
+    std::thread::sleep(Duration::from_secs(2));
+    e.check_now();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(e.status().folders[0].state, FolderState::Unavailable);
+    fs::write(away.join(PWD), b"ENCRYPTED").unwrap();
+    // Plugged back: no "check now" needed, and the changed trap is reported, not deleted.
+    rename_retry(&away, &sub);
+    let inc = rx.recv_timeout(Duration::from_secs(8)).expect("incident after the disk came back");
+    assert!(inc.hits.iter().any(|h| h.path == sub.join(PWD)));
+    e.stop();
+}

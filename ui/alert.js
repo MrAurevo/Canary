@@ -43,15 +43,22 @@
     if (!alert) return;
     const inc = alert.incident;
     const r = inc.ranking || {};
+    // A new alert after a decision: back to the question screen.
+    $("alActions").hidden = false;
+    $("alHint").hidden = false;
+    $("alResult").hidden = true;
+    $("alAfter").hidden = true;
+    $("btnElevate").hidden = true;
+    $("btnPass").disabled = false;
     $("alTitle").textContent = inc.while_closed ? t("alTitleClosed") : t("alTitle");
-    const top = r.top;
-    if (top) {
+    const top = r.verdict === "explorer" ? null : r.top;
+    if (r.verdict === "explorer") {
+      setWho(t("whoExplorer"), t("alExplorerNote"));
+      $("alExe").textContent = "";
+    } else if (top) {
       setWho(top.name, top.publisher ? fmt("alBy", { publisher: top.publisher }) : t("alNoPublisher"));
       $("alExe").textContent = top.exe || "";
       $("alExe").title = top.exe || "";
-    } else if (r.verdict === "explorer") {
-      setWho(t("whoExplorer"), t("alExplorerNote"));
-      $("alExe").textContent = "";
     } else {
       setWho(inc.while_closed ? t("alWhileClosed") : t("whoUnknown"), "");
       $("alExe").textContent = "";

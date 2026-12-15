@@ -20,6 +20,16 @@ pub enum BlockResult {
     NotAllowed,
 }
 
+/// Windows parts whose end means a crash or a forced restart: never stopped, even as admin.
+const CRITICAL: [&str; 14] = [
+    "System", "Registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe",
+    "lsass.exe", "lsaiso.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "spoolsv.exe", "sihost.exe",
+];
+
+fn is_critical(name: &str) -> bool {
+    CRITICAL.iter().any(|c| c.eq_ignore_ascii_case(name))
+}
+
 /// Start time (seconds since epoch, as sysinfo reports it) and name of a live pid.
 pub fn process_identity(pid: u32) -> Option<(u64, String)> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -37,7 +47,7 @@ pub fn terminate(pid: u32, start_time: u64) -> BlockResult {
     if st != start_time {
         return BlockResult::Gone;
     }
-    if is_trusted(&name) || name.eq_ignore_ascii_case("explorer.exe") {
+    if is_trusted(&name) || name.eq_ignore_ascii_case("explorer.exe") || is_critical(&name) {
         return BlockResult::NotAllowed;
     }
     #[cfg(windows)]
@@ -87,6 +97,20 @@ mod tests {
         let (st, _) = process_identity(c.id()).unwrap();
         assert_eq!(terminate(c.id(), st), BlockResult::Ok);
         assert!(c.wait().is_ok());
+    }
+
+    #[test]
+    fn terminate_refuses_critical_system_processes() {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let mut seen = 0;
+        for name in ["csrss.exe", "lsass.exe", "svchost.exe", "winlogon.exe"] {
+            if let Some(p) = sys.processes().values().find(|p| p.name().eq_ignore_ascii_case(name)) {
+                assert_eq!(terminate(p.pid().as_u32(), p.start_time()), BlockResult::NotAllowed, "{name}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
     }
 
     #[test]
