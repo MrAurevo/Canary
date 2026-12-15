@@ -1,0 +1,19 @@
+{
+  "name": "canary",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "author": "Mr-Aurevo-X",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mr-Aurevo-X/Canary.git"
+  },
+  "scripts": {
+    "desktop": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

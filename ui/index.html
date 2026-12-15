@@ -1,0 +1,139 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Mr-Aurevo-X -->
+<!DOCTYPE html>
+<html lang="fr" data-preset="void-glow">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="author" content="Mr-Aurevo-X" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'" />
+  <title>Canary — Mr-Aurevo-X</title>
+  <link rel="stylesheet" href="vendor/pc-command-kit/tokens/kit.css" />
+  <link rel="stylesheet" href="vendor/pc-command-kit/components/embed.css" />
+  <link rel="stylesheet" href="vendor/pc-command-kit/fonts/fonts.css" />
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="shell.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="void-glow-app.css" />
+  <link rel="stylesheet" href="hub-chrome.css" />
+  <link rel="stylesheet" href="support-crypto.css" />
+</head>
+<body data-tool-title="Canary" class="theme-void-glow">
+  <header class="pcd-nav" id="hubTitlebar">
+    <div class="brand pywebview-drag-region" title="Mr-Aurevo-X" id="hubBrand">
+      <span class="mark" aria-hidden="true">MX</span>
+      <strong class="brand-title"><span class="brand-atelier">Mr-Aurevo-X</span></strong>
+      <span class="hub-tool-name">Canary</span>
+    </div>
+    <div class="nav-spacer pywebview-drag-region" aria-hidden="true"></div>
+    <div class="nav-right">
+      <div class="win-controls text" role="group" aria-label="Fenêtre" data-i18n-aria="winGroup">
+        <button type="button" class="win-btn" id="winMin" title="Réduire" aria-label="Réduire" data-i18n-title="winMinTitle" data-i18n-aria="winMinTitle">min</button>
+        <button type="button" class="win-btn" id="winMax" title="Agrandir" aria-label="Agrandir" data-i18n-title="winMaxTitle" data-i18n-aria="winMaxTitle">max</button>
+        <button type="button" class="win-btn win-close" id="winClose" title="Fermer" aria-label="Fermer" data-i18n-title="winCloseTitle" data-i18n-aria="winCloseTitle">close</button>
+      </div>
+    </div>
+  </header>
+  <div class="bg" aria-hidden="true"></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-text">
+          <h1>Canary</h1>
+          <p data-i18n="tagline">Fichiers-pièges contre les rançongiciels</p>
+        </div>
+      </div>
+      <div class="badge-row"><span class="badge">LOCAL</span></div>
+      <ul class="legal-strip" id="legalStrip">
+        <li data-i18n="legalFree">100% gratuit</li>
+        <li data-i18n="legalLocal">100% sans télémétrie — seule connexion : vérif. versions (désactivable)</li>
+      </ul>
+      <div class="hub-lang-switch" id="langSwitch" role="group" aria-label="Langue" data-i18n-aria="langSwitchAria">
+        <button type="button" class="hub-lang-seg is-active" data-lang="fr" aria-pressed="true">FR</button>
+        <button type="button" class="hub-lang-seg" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <p class="privacy-note" id="privacyNote" data-i18n="privacy">Détail légal, chemins locaux et options réseau : À propos.</p>
+      <div class="hub-support" aria-label="Soutien facultatif" data-i18n-aria="supportAria">
+        <p class="hub-support-note" data-i18n="supportNote">Si le boulot te plaît, un café — sinon profite.</p>
+        <div class="hub-support-links">
+          <button type="button" class="hub-support-btn" data-support="discord" title="Discord">Discord</button>
+          <button type="button" class="hub-support-btn" data-support="crypto" data-i18n="supportCrypto" data-i18n-title="supportCrypto" title="Dons crypto">Dons crypto</button>
+        </div>
+      </div>
+      <button type="button" class="btn about-btn" id="btnAbout" data-i18n="btnAbout">À propos</button>
+    </aside>
+
+    <div class="main">
+      <header class="page-header">
+        <h2 data-i18n="title">Canary</h2>
+        <p data-i18n="subtitle">Fichiers-pièges contre les rançongiciels</p>
+      </header>
+
+      <div class="update-banner" id="updateBanner" hidden role="status" aria-live="polite">
+        <div class="update-banner-text">
+          <strong id="updateTitle" data-i18n="updateTitle">Nouvelle version disponible</strong>
+          <span id="updateDetail"></span>
+        </div>
+        <div class="update-banner-actions">
+          <button type="button" class="btn accent" id="btnOpenRelease" data-i18n="btnOpenRelease">Ouvrir sur GitHub</button>
+          <button type="button" class="btn ghost" id="btnUpdateLater" data-i18n="btnLater">Plus tard</button>
+        </div>
+      </div>
+
+      <!-- Accueil propre à l'app (ruleshub : pas d'Accueil cloné, pas de kicker « · Void Glow »). -->
+      <section class="panel home-panel" id="home">
+        <h3 data-i18n="homeTitle">Bienvenue</h3>
+        <p data-i18n="homeBody">Squelette généré par new-app. Remplace ce bloc par le contenu de Canary.</p>
+      </section>
+      <p class="status" id="status"></p>
+    </div>
+  </div>
+
+  <dialog class="about-dialog" id="aboutDialog">
+    <form method="dialog" class="about-card">
+      <h3 data-i18n="aboutTitle">À propos — Canary</h3>
+      <p data-i18n="aboutBody">Canary par Mr-Aurevo-X. 100% gratuit, 100% local. Mise à jour non garantie.</p>
+      <ul>
+        <li data-i18n="legalFree">100% gratuit</li>
+        <li data-i18n="legalLocal">100% sans télémétrie — seule connexion : vérif. versions (désactivable)</li>
+      </ul>
+      <p class="copyright" data-i18n="copyright">Copyright (c) 2026 Mr-Aurevo-X — GPL-3.0-or-later</p>
+      <p class="about-version" id="aboutVersion">Version —</p>
+      <label class="about-toggle">
+        <input type="checkbox" id="chkGithubUpdates" checked />
+        <span data-i18n="aboutToggle">Vérifier les nouvelles versions sur GitHub</span>
+      </label>
+      <p class="about-note" id="aboutUpdateHint" data-i18n="aboutHintOn">Quand activé : un appel API GitHub au démarrage (lecture seule, pas de téléchargement).</p>
+      <div class="about-repo" aria-label="Dépôt GitHub" data-i18n-aria="aboutRepoAria">
+        <label class="about-repo-label" for="aboutRepoUrl" data-i18n="aboutRepoLabel">Code source et versions (GitHub)</label>
+        <div class="about-repo-row">
+          <input type="text" id="aboutRepoUrl" class="about-repo-input" readonly value="https://github.com/Mr-Aurevo-X/Canary" spellcheck="false" />
+          <button type="button" class="btn accent" id="btnCopyRepo" data-i18n="btnCopyRepo">Copier</button>
+        </div>
+        <p class="about-note" id="aboutCopyHint" hidden data-i18n="aboutCopied">Lien copié.</p>
+      </div>
+      <div class="about-paths" id="aboutPaths">
+        <p class="about-repo-label" data-i18n="aboutPathsTitle">Chemins locaux (désinstall / ménage)</p>
+        <p class="about-note" id="aboutPathsIntro" data-i18n="aboutPathsIntro">Identifie clairement quoi supprimer. Les préférences partagées Mr-Aurevo-X restent si d’autres apps les utilisent.</p>
+        <div class="about-paths-list" id="aboutPathsList"></div>
+        <p class="about-note" id="aboutPathCopyHint" hidden data-i18n="aboutPathCopied">Chemin copié.</p>
+      </div>
+      <div class="about-legal-links" role="group" aria-label="Documents légaux" data-i18n-aria="aboutLegalAria">
+        <button type="button" class="btn ghost" data-legal="terms" data-i18n="aboutLegalTerms">CGU</button>
+        <button type="button" class="btn ghost" data-legal="privacy" data-i18n="aboutLegalPrivacy">Confidentialité</button>
+        <button type="button" class="btn ghost" data-legal="mentions" data-i18n="aboutLegalMentions">Mentions</button>
+        <button type="button" class="btn ghost" data-legal="notices" data-i18n="aboutLegalNotices">Notices</button>
+      </div>
+      <pre class="about-legal-body" id="aboutLegalBody" hidden></pre>
+      <button type="submit" class="btn accent" data-i18n="btnClose">Fermer</button>
+    </form>
+  </dialog>
+  <script src="tauri-bridge.js"></script>
+  <script src="hub-chrome.js"></script>
+  <script src="suite-boot.js"></script>
+  <script src="support-links.js"></script>
+  <script src="support-crypto.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

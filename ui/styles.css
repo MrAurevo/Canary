@@ -1,0 +1,169 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Mr-Aurevo-X
+ * Author: Mr-Aurevo-X · https://github.com/Mr-Aurevo-X
+ */
+/* Canary — app styles. Chrome (Void Glow, sidebar, title bar) comes from
+   shell.css / hub-chrome.css / void-glow-app.css and ui/vendor/pc-command-kit. */
+
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.legal-strip {
+  list-style: none; margin: 8px 0 0; padding: 0;
+  display: grid; gap: 6px; font-size: 0.72rem; color: var(--muted); line-height: 1.35;
+}
+.legal-strip li { padding-left: 10px; border-left: 2px solid var(--accent-dim); }
+.about-btn { margin-top: 0.45rem; width: 100%; }
+
+/* --- Home (Accueil): replace with the app's own content --- */
+.home-panel { display: grid; gap: 12px; padding: 22px; }
+.home-panel h3 { margin: 0; font-size: 1.05rem; }
+.home-panel p { margin: 0; color: var(--muted); line-height: 1.5; }
+
+.status { margin-top: 12px; font-size: 0.85rem; color: var(--muted, rgba(255, 255, 255, 0.55)); min-height: 1.2em; text-align: center; }
+
+/* --- About dialog (ruleshub: sized to hold everything, scrolls instead of cutting) --- */
+.about-dialog { border: none; padding: 0; background: transparent; width: min(560px, 96vw); max-width: 96vw; }
+.about-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.about-card {
+  background: var(--bg1); color: var(--text);
+  border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+  display: grid; gap: 10px;
+  max-height: min(90vh, 900px); overflow-y: auto;
+}
+.about-card ul { margin: 0; padding-left: 1.1em; color: var(--muted); font-size: 0.85rem; }
+.about-note { font-size: 0.78rem; color: var(--muted); }
+.about-repo {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.15rem 0 0.45rem;
+}
+.about-repo-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, monospace);
+}
+.about-repo-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
+}
+.about-repo-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  user-select: all;
+}
+#btnCopyRepo {
+  flex: 0 0 auto;
+  min-width: 4.5rem;
+}
+
+.about-paths {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.25rem 0 0.35rem;
+}
+.about-paths-list {
+  display: grid;
+  gap: 0.55rem;
+}
+.about-path-item {
+  display: grid;
+  gap: 0.25rem;
+}
+.about-path-item .about-path-label {
+  font-size: 0.78rem;
+  color: var(--text);
+  font-weight: 600;
+}
+.about-path-item .about-path-hint {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+/* Language switch, About toggle and legal links */
+.hub-lang-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 100%;
+  margin: 0.35rem 0 0.45rem;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 10, 12, 0.55);
+  box-sizing: border-box;
+}
+.hub-lang-seg {
+  appearance: none;
+  margin: 0;
+  padding: 0.38rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  text-align: center;
+  transition: color 0.18s, background 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+.hub-lang-seg:hover:not(.is-active) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.hub-lang-seg.is-active {
+  color: #fff;
+  border-color: color-mix(in srgb, var(--accent, #e03545) 55%, transparent);
+  background: color-mix(in srgb, var(--accent, #e03545) 22%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent, #e03545) 35%, transparent);
+}
+.about-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+  margin: 0.25rem 0;
+}
+.about-toggle input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent, #e03545);
+}
+.about-version {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 0.78rem;
+  font-family: var(--mono, ui-monospace, monospace);
+  color: var(--muted);
+}
+.about-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.35rem 0;
+}
+.about-legal-body {
+  max-height: 28vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}

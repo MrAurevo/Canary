@@ -1,0 +1,22 @@
+/**
+ * Copyright (C) 2026 Mr-Aurevo-X
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Author: Mr-Aurevo-X | https://github.com/Mr-Aurevo-X
+ *
+ * Optional support URLs (not a license fee). Forks are asked to replace them (TRADEMARK.md).
+ */
+(function (global) {
+  "use strict";
+
+  const SUPPORT_LINKS = {
+    discord: "https://discord.com/users/406891052516114442",
+  };
+
+  global.MrAurevoXSupport = {
+    SUPPORT_LINKS: SUPPORT_LINKS,
+    url: function (kind) {
+      const key = String(kind || "").toLowerCase();
+      return SUPPORT_LINKS[key] || "";
+    },
+  };
+})(typeof window !== "undefined" ? window : globalThis);
