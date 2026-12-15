@@ -121,13 +121,31 @@ fn write_one(folder: &Path, path: PathBuf, kind: super::bait::BaitKind, lang: La
 
 /// Write the 3 baits of `lang` in `folder`.
 pub fn plant(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool) -> Result<Vec<TrapRecord>, PlantError> {
-    if !folder.is_dir() {
-        return Err(PlantError::Unavailable(folder.to_path_buf()));
+    match plant_some(folder, lang, data_dir, hidden, &|_| false) {
+        (recs, None) => Ok(recs),
+        (_, Some(e)) => Err(e),
     }
-    bait_set(lang)
-        .into_iter()
-        .map(|(name, kind)| write_one(folder, folder.join(name), kind, lang, data_dir, hidden))
-        .collect()
+}
+
+/// Write the baits of `lang` in `folder` except those `skip` rejects. Returns what was
+/// written even when one bait fails, so no written trap is ever forgotten.
+pub fn plant_some(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool, skip: &dyn Fn(&Path) -> bool) -> (Vec<TrapRecord>, Option<PlantError>) {
+    if !folder.is_dir() {
+        return (vec![], Some(PlantError::Unavailable(folder.to_path_buf())));
+    }
+    let mut out = vec![];
+    let mut err = None;
+    for (name, kind) in bait_set(lang) {
+        let path = folder.join(name);
+        if skip(&path) {
+            continue;
+        }
+        match write_one(folder, path, kind, lang, data_dir, hidden) {
+            Ok(r) => out.push(r),
+            Err(e) => err = Some(e),
+        }
+    }
+    (out, err)
 }
 
 /// Put a trap back with fresh content; returns the updated record.
@@ -229,6 +247,16 @@ mod tests {
         assert!(is_hidden(&n.path));
         let n = restore(&n, d.path(), Lang::Fr, false).unwrap();
         assert!(!is_hidden(&n.path));
+    }
+
+    #[test]
+    fn plant_some_skips_and_keeps_partial() {
+        let (f, d) = dirs();
+        let skip_txt = |p: &Path| p.extension().is_some_and(|e| e == "txt");
+        let (recs, err) = plant_some(f.path(), Lang::Fr, d.path(), false, &skip_txt);
+        assert!(err.is_none());
+        assert_eq!(recs.len(), 2);
+        assert!(!f.path().join("!Mots de passe.txt").exists());
     }
 
     #[test]

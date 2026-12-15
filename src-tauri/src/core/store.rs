@@ -26,6 +26,9 @@ pub struct TrapRecord {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TrapStore {
     pub traps: Vec<TrapRecord>,
+    /// Lower-case paths of traps the user removed on purpose: never planted again.
+    #[serde(default)]
+    pub removed: Vec<String>,
 }
 
 pub const TRAPS_FILE: &str = "traps.json";
@@ -41,6 +44,11 @@ impl TrapStore {
 
     pub fn find(&self, id: &str) -> Option<&TrapRecord> {
         self.traps.iter().find(|t| t.id == id)
+    }
+
+    pub fn is_removed(&self, p: &Path) -> bool {
+        let k = p.to_string_lossy().to_lowercase();
+        self.removed.iter().any(|r| *r == k)
     }
 
     pub fn upsert(&mut self, rec: TrapRecord) {

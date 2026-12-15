@@ -162,6 +162,33 @@ impl Sampler {
     }
 }
 
+impl Sampler {
+    /// (sample about `secs` seconds ago, latest reading of every process seen since).
+    /// A process that wrote then exited inside the window is still in the second list.
+    pub fn span(&self, secs: usize) -> (Vec<IoSample>, Vec<IoSample>) {
+        let n = self.history.len();
+        if n < 2 {
+            return (vec![], vec![]);
+        }
+        let first = n - 1 - secs.min(n - 1);
+        let mut latest: HashMap<(u32, u64), IoSample> = HashMap::new();
+        for snap in self.history.iter().skip(first + 1) {
+            for x in snap {
+                latest.insert((x.pid, x.start_time), x.clone());
+            }
+        }
+        (self.history[first].clone(), latest.into_values().collect())
+    }
+
+    #[cfg(test)]
+    fn push_raw(&mut self, snap: Vec<IoSample>) {
+        if self.history.len() == HISTORY {
+            self.history.pop_front();
+        }
+        self.history.push_back(snap);
+    }
+}
+
 /// `CompanyName` from the file's version resource.
 pub fn publisher_of(exe: &Path) -> Option<String> {
     #[cfg(windows)]
@@ -280,6 +307,17 @@ mod tests {
         let me = std::process::id();
         assert!(b.iter().any(|x| x.pid == me));
         assert!(a.iter().any(|x| x.pid == me));
+    }
+
+    #[test]
+    fn span_keeps_process_that_exited() {
+        let mut sm = Sampler::new();
+        sm.push_raw(vec![s(1, "a.exe", 1, 0)]);
+        sm.push_raw(vec![s(1, "a.exe", 1, 10), s(9, "evil.exe", 3, 5_000_000)]);
+        sm.push_raw(vec![s(1, "a.exe", 1, 20)]);
+        let (b, a) = sm.span(5);
+        let r = rank(&b, &a, 0);
+        assert_eq!(r.top.unwrap().name, "evil.exe");
     }
 
     #[test]

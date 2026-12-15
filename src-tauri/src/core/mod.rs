@@ -9,3 +9,4 @@ pub mod classify;
 pub mod suspect;
 pub mod kill;
 pub mod journal;
+pub mod engine;

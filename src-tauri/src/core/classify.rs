@@ -103,7 +103,7 @@ mod tests {
         let f = tempfile::tempdir().unwrap();
         let d = tempfile::tempdir().unwrap();
         let traps = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
-        (f, d, TrapStore { traps })
+        (f, d, TrapStore { traps, ..Default::default() })
     }
 
     fn hit(id: &str, change: Change) -> TrapHit {
