@@ -3,3 +3,5 @@
 
 //! Canary detection core. No Tauri import here: Sentinel / Nexus can reuse it.
 pub mod bait;
+pub mod store;
+pub mod planter;
