@@ -40,8 +40,11 @@ pub fn default_folders() -> Vec<PathBuf> {
         })
 }
 
-/// `%LOCALAPPDATA%\Canary`
+/// `%LOCALAPPDATA%\Canary` (or `CANARY_DATA_DIR`, for tests: a run that never touches the real data).
 pub fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("CANARY_DATA_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(d);
+    }
     dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Canary")
 }
 

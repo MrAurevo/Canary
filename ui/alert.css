@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 Mr-Aurevo-X */
 /* Canary — alert window (440×330, always on top). */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: #030304; color: #f4f4f5; font: 14px/1.4 "Inter", system-ui, sans-serif; overflow: hidden; user-select: none; }
 .al { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 2px solid #ef4444; border-radius: 10px; }
 .al-head { display: flex; align-items: center; gap: 10px; cursor: default; }

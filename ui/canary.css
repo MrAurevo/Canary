@@ -2,6 +2,8 @@
 /* Copyright (C) 2026 Mr-Aurevo-X */
 /* Canary — main window: tabs, status card, traps, journal, settings. */
 
+[hidden] { display: none !important; }
+
 .cy-tabs { display: flex; gap: 6px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
 .cy-tab {
   background: none; border: none; color: var(--muted); font: inherit; cursor: pointer;
