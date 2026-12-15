@@ -83,6 +83,25 @@
     open_support_url: guard((kind) => invoke("open_support_url", { kind: String(kind || "") })),
     list_crypto_donations: guard(() => invoke("list_crypto_donations")),
     copy_crypto_address: guard((id) => invoke("copy_crypto_address", { id: String(id || "") })),
+
+    // ---- Canary
+    canary_status: guard(() => invoke("canary_status")),
+    canary_add_folder: guard((path) => invoke("canary_add_folder", { path: String(path || "") })),
+    canary_remove_folder: guard((path) => invoke("canary_remove_folder", { path: String(path || "") })),
+    canary_remove_trap: guard((id) => invoke("canary_remove_trap", { id: String(id || "") })),
+    canary_replant: guard(() => invoke("canary_replant")),
+    canary_journal: guard((n) => invoke("canary_journal", { n: Number(n) || 200 })),
+    canary_set_setting: guard((key, value) => invoke("canary_set_setting", { key: String(key), value: !!value })),
+    canary_pick_folder: guard(() => invoke("canary_pick_folder")),
+    canary_alert_data: guard(() => invoke("canary_alert_data")),
+    canary_alert_decide: guard((action) => invoke("canary_alert_decide", { action: String(action || "pass") })),
+    canary_elevate_kill: guard(() => invoke("canary_elevate_kill")),
+    canary_open_cfa_settings: guard(() => invoke("canary_open_cfa_settings")),
+    canary_pause: guard((minutes) => invoke("canary_pause", { minutes: Math.max(0, Number(minutes) || 0) })),
+    canary_check_now: guard(() => invoke("canary_check_now")),
+    // Backend events ("canary-changed", "alert-updated") → callback.
+    on_event: (name, cb) => (T.event && T.event.listen ? T.event.listen(String(name), () => cb()) : Promise.resolve(() => {})),
+    window_hide: guard(async () => { await win().close(); return ok(); }),
   };
 
   global.pywebview = { api: api, platform: "tauri" };

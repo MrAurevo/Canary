@@ -11,12 +11,19 @@
 //! opt-out). Add your own commands below and register them in `run()`.
 
 pub mod core;
+pub mod alert;
+pub mod cleanup;
+pub mod commands;
+pub mod settings;
+pub mod tray;
+
+pub use commands::{on_tray_menu, open_main};
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 const APP_NAME: &str = "Canary";
@@ -117,7 +124,7 @@ fn resolve_accent() -> String {
     }
 }
 
-fn resolve_language() -> String {
+pub(crate) fn resolve_language() -> String {
     if let Ok(env) = std::env::var("MRAUREVOX_LANG") {
         let env = env.trim().to_lowercase();
         if env == "fr" || env == "en" {
@@ -689,8 +696,35 @@ mod win {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = commands::cli(&args) {
+        std::process::exit(code);
+    }
+    let minimized = args.iter().any(|a| a == "--minimized");
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_main(app)))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .setup(move |app| {
+            setup(app.handle())?;
+            if !minimized {
+                open_main(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|win, ev| {
+            // Closing a window destroys its webview: Canary keeps running in the tray, light.
+            if let tauri::WindowEvent::Destroyed = ev {
+                if win.label() == alert::ALERT_LABEL {
+                    commands::refresh(win.app_handle());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_suite_settings,
             get_suite_accent,
@@ -708,9 +742,88 @@ pub fn run() {
             list_crypto_donations,
             copy_crypto_address,
             copy_text,
+            commands::canary_status,
+            commands::canary_add_folder,
+            commands::canary_remove_folder,
+            commands::canary_remove_trap,
+            commands::canary_replant,
+            commands::canary_journal,
+            commands::canary_set_setting,
+            commands::canary_pick_folder,
+            commands::canary_alert_data,
+            commands::canary_alert_decide,
+            commands::canary_elevate_kill,
+            commands::canary_open_cfa_settings,
+            commands::canary_pause,
+            commands::canary_check_now,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Canary");
+        .build(tauri::generate_context!())
+        .expect("error while building Canary")
+        .run(|_app, ev| {
+            // No window left is normal for a tray app: stay alive until "Quit".
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = ev {
+                api.prevent_exit();
+            }
+        });
+}
+
+fn setup(app: &AppHandle) -> tauri::Result<()> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tauri_plugin_autostart::ManagerExt as _;
+
+    let data_dir = settings::data_dir();
+    let _ = std::fs::create_dir_all(&data_dir);
+    let s = settings::Settings::load(&data_dir);
+    // First run: write the defaults, and register autostart once.
+    if !data_dir.join(settings::SETTINGS_FILE).exists() {
+        let _ = s.save(&data_dir);
+    }
+    let al = app.autolaunch();
+    if s.autostart != al.is_enabled().unwrap_or(false) {
+        let _ = if s.autostart { al.enable() } else { al.disable() };
+    }
+
+    let pending: alert::Pending = Arc::new(Mutex::new(None));
+    let sound = Arc::new(AtomicBool::new(s.sound));
+    let cfg = core::engine::EngineConfig {
+        data_dir: data_dir.clone(),
+        folders: s.folders.clone(),
+        lang: core::bait::windows_lang(),
+        hidden: s.hidden,
+    };
+    let (h1, h2, p1, snd) = (app.clone(), app.clone(), pending.clone(), sound.clone());
+    let on_incident: core::engine::IncidentFn = Box::new(move |inc| {
+        let first = {
+            let mut g = p1.lock().unwrap_or_else(|e| e.into_inner());
+            let first = g.is_none();
+            alert::merge(&mut g, inc);
+            first
+        };
+        if first && snd.load(Ordering::SeqCst) {
+            alert::play_alarm();
+        }
+        let h = h1.clone();
+        let _ = h1.run_on_main_thread(move || {
+            alert::show(&h);
+            commands::refresh(&h);
+        });
+    });
+    let on_change: core::engine::ChangeFn = Box::new(move || {
+        let _ = h2.emit("canary-changed", ());
+    });
+    let engine = core::engine::Engine::start(cfg, on_incident, on_change);
+    app.manage(commands::AppState {
+        engine,
+        settings: Mutex::new(s),
+        pending,
+        sound,
+        data_dir,
+        last_denied: Mutex::new(None),
+    });
+    tray::create(app, resolve_language() == "en")?;
+    commands::refresh(app);
+    Ok(())
 }
 
 #[cfg(test)]
