@@ -75,7 +75,8 @@ pub fn load_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
             Err(_) => return T::default(),
         }
     };
-    match serde_json::from_str(&text) {
+    // Notepad or PowerShell may save with a byte-order mark.
+    match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
         Ok(v) => v,
         Err(_) => {
             let mut bad = path.as_os_str().to_owned();
@@ -125,6 +126,16 @@ pub fn trap_id(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_with_bom_is_read() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("x.json");
+        std::fs::write(&p, "\u{feff}[1,2]").unwrap();
+        let v: Vec<u32> = load_json_or_default(&p);
+        assert_eq!(v, vec![1, 2]);
+        assert!(p.exists());
+    }
 
     #[test]
     fn unreadable_json_is_not_renamed() {
