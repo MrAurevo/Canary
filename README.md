@@ -5,13 +5,36 @@ Bait files that catch ransomware early
 Local Windows app by [Mr-Aurevo-X](https://github.com/Mr-Aurevo-X): free, no account, no telemetry.
 The only network call is an optional read-only check of the latest GitHub release (can be turned off in About).
 
+## What it does
+
+Ransomware encrypts every file it can reach, as fast as it can. Canary places a few bait files
+("canaries") in the folders you choose: a fake password list, a fake accounts spreadsheet, a fake
+lease contract. You have no reason to open them; ransomware does not know that.
+
+As soon as a bait file is changed, renamed or deleted, Canary:
+
+- shows an alert in the corner of the screen, with the program that was writing the most at that moment;
+- offers two buttons: **Block** (stops that program and puts the bait files back) or **Pass**
+  (puts the bait files back without stopping anything);
+- writes the event to its local journal.
+
+Canary also checks the bait files at startup and every 10 minutes, so a change made while it was
+closed is still reported.
+
+It lives in the notification area, needs no administrator rights and starts with Windows (can be
+turned off). By default it watches Documents, Desktop, Pictures and Downloads. Changes made by
+OneDrive, Dropbox or Google Drive alone are accepted silently. Uninstalling removes the bait files,
+except any you edited yourself.
+
+Canary does not replace an antivirus or a backup: it warns you early, to limit the damage.
+
 ## Download
 
-Installer: [Releases](https://github.com/Mr-Aurevo-X/Canary/releases) (``Canary_<version>_x64-setup.exe` (NSIS installer)`).
+Installer: [Releases](https://github.com/Mr-Aurevo-X/Canary/releases) (`Canary_<version>_x64-setup.exe`, NSIS installer).
 
 ## Build
 
-`Build.cmd` (needs Node.js and the Rust toolchain)
+`Build.cmd` (needs Node.js and the Rust toolchain). Tests: `cargo test --manifest-path src-tauri/Cargo.toml` and `npm test`.
 
 ## License
 

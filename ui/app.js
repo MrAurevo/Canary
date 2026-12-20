@@ -95,6 +95,7 @@
     const legalBody = $("aboutLegalBody");
     if (legalBody) { legalBody.hidden = true; legalBody.textContent = ""; }
     applyStrings();
+    if (window.CanaryApp) window.CanaryApp.render();
     await refreshAbout(api);
   }
 
@@ -255,8 +256,8 @@
 
   /* ---------- app logic (Canary) ---------- */
 
-  function initApp(/* api */) {
-    // Wire the app's own modules here.
+  function initApp(api) {
+    if (window.CanaryApp) window.CanaryApp.init(api);
   }
 
   /* ---------- boot ---------- */

@@ -20,12 +20,22 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
+dirs = "7.0.0"
+notify = "9.0.0"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "=2.13.0", features = [] }
+sha2 = "0.11.3"
+sys-locale = "0.3.2"
+sysinfo = "0.38.4"
+tauri = { version = "=2.13.0", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-dialog = "2.8.4"
 tauri-plugin-opener = "=2.7.3"
+tauri-plugin-single-instance = "2.5.5"
 url = "2"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Media_Audio", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Globalization"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [profile.release]
 panic = "abort"
@@ -33,3 +43,6 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
