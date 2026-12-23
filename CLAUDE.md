@@ -1,17 +1,17 @@
 # Canary — mémo pour Claude
 
 App Tauri v2 (installeur NSIS) du Dev Central Tree, générée par `new-app` (DevTreeTemplates).
-Dépôt GitHub prévu : `Mr-Aurevo-X/Canary` (pas encore créé tant que l'utilisateur ne l'a pas fait).
+Dépôt local sans remote. Jamais sur GitHub (décision de Mr-Aurevo, 2026-12-20) : ni dépôt, ni push, ni release.
 
 ## Ce qui suit est fixé
 
 - **Version** : 6 fichiers à garder alignés — `VERSION`, `package.json`, `package-lock.json`,
-  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`. Les releases passent par
-  Shipyard (`02_Shared_Infrastructure/Shipyard/apps/Canary.toml`), qui les met à jour ensemble.
+  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`. Les mettre à jour ensemble à la main
+  (pas de release Shipyard ; `Shipyard/apps/Canary.toml` reste, Fleet et la synchro légale y lisent la liste des apps).
 - **identifier** de `tauri.conf.json` (`be.mraurevo.canary`) : permanent, ne jamais le changer
   (il fixe le dossier de données et la clé de désinstallation).
-- **Copies vendorées, ne pas éditer ici** (éditer la source dans `02_Shared_Infrastructure`, puis `scripts\Sync-All.ps1`) :
-  `ui/vendor/pc-command-kit/` (UI-proprietaire), `ui/legal/`, `ui/support-*.js|css`, `LICENSE`, `TERMS.md`,
+- **Copies vendorées, ne pas éditer ici** (éditer la source dans `02_Shared_Infrastructure`) :
+  `ui/vendor/pc-command-kit/` (UI-proprietaire, mis à jour par Fleet, recette `ui-kit`) ; par `scripts\Sync-All.ps1` : `ui/legal/`, `ui/support-*.js|css`, `LICENSE`, `TERMS.md`,
   `PRIVACY.md`, `TRADEMARK.md`, `CONTRIBUTING.md`, `LICENSE.fr.md` (LegalHelpers),
   `src-tauri/crypto_donations.json` (HostHelpers). Ajouts propres à l'app : `legal-extra/<fichier>.md`.
 - **Contrat UI « ruleshub »** (`docs/ruleshub/` à la racine du tree) : FR | EN, dons au-dessus d'À propos,
