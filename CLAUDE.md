@@ -1,7 +1,7 @@
 # Canary — mémo pour Claude
 
 App Tauri v2 (installeur NSIS) du Dev Central Tree, générée par `new-app` (DevTreeTemplates).
-Dépôt local sans remote. Jamais sur GitHub (décision de Mr-Aurevo, 2026-12-20) : ni dépôt, ni push, ni release.
+Peut devenir public sur GitHub (décision de Mr-Aurevo, 2026-12-27, qui remplace celle du 2026-12-20). Push et release : son accord à chaque fois. Ce fichier n'est pas suivi par git.
 
 ## Ce qui suit est fixé
 
