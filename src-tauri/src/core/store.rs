@@ -48,7 +48,7 @@ impl TrapStore {
 
     pub fn is_removed(&self, p: &Path) -> bool {
         let k = p.to_string_lossy().to_lowercase();
-        self.removed.iter().any(|r| *r == k)
+        self.removed.contains(&k)
     }
 
     pub fn upsert(&mut self, rec: TrapRecord) {
@@ -98,7 +98,10 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// SHA-256 and size of a file.
@@ -115,7 +118,10 @@ pub fn hash_file(p: &Path) -> io::Result<(String, u64)> {
         size += n as u64;
         h.update(&buf[..n]);
     }
-    Ok((h.finalize().iter().map(|b| format!("{b:02x}")).collect(), size))
+    Ok((
+        h.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+        size,
+    ))
 }
 
 /// Stable id of a trap from its path (case-insensitive, as Windows paths are).
@@ -180,6 +186,9 @@ mod tests {
 
     #[test]
     fn trap_id_ignores_case() {
-        assert_eq!(trap_id(Path::new(r"C:\A\b.txt")), trap_id(Path::new(r"c:\a\B.TXT")));
+        assert_eq!(
+            trap_id(Path::new(r"C:\A\b.txt")),
+            trap_id(Path::new(r"c:\a\B.TXT"))
+        );
     }
 }

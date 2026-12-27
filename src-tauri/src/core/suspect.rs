@@ -46,7 +46,11 @@ pub struct Ranking {
 
 impl Ranking {
     pub fn unknown() -> Ranking {
-        Ranking { verdict: Verdict::Unknown, top: None, others: vec![] }
+        Ranking {
+            verdict: Verdict::Unknown,
+            top: None,
+            others: vec![],
+        }
     }
 }
 
@@ -77,7 +81,11 @@ fn is_sync(name: &str) -> bool {
 /// cannot be read is taken as genuine.
 fn genuine(s: &IoSample) -> bool {
     match &s.exe {
-        Some(p) => publisher_of(p).is_some_and(|c| ["Microsoft", "Dropbox", "Google"].iter().any(|v| c.contains(v))),
+        Some(p) => publisher_of(p).is_some_and(|c| {
+            ["Microsoft", "Dropbox", "Google"]
+                .iter()
+                .any(|v| c.contains(v))
+        }),
         None => !is_sync(&s.name),
     }
 }
@@ -88,8 +96,16 @@ pub fn rank(before: &[IoSample], after: &[IoSample], self_pid: u32) -> Ranking {
 }
 
 /// `rank` with the check that a trusted name is the real program.
-pub fn rank_with(before: &[IoSample], after: &[IoSample], self_pid: u32, genuine: &dyn Fn(&IoSample) -> bool) -> Ranking {
-    let prev: HashMap<(u32, u64), u64> = before.iter().map(|s| ((s.pid, s.start_time), s.written)).collect();
+pub fn rank_with(
+    before: &[IoSample],
+    after: &[IoSample],
+    self_pid: u32,
+    genuine: &dyn Fn(&IoSample) -> bool,
+) -> Ranking {
+    let prev: HashMap<(u32, u64), u64> = before
+        .iter()
+        .map(|s| ((s.pid, s.start_time), s.written))
+        .collect();
     let mut writers: Vec<(&IoSample, u64)> = after
         .iter()
         .filter_map(|s| {
@@ -103,7 +119,7 @@ pub fn rank_with(before: &[IoSample], after: &[IoSample], self_pid: u32, genuine
     let trusted = |s: &IoSample| is_trusted(&s.name) && genuine(s);
     let sync_wrote = writers.iter().any(|(s, _)| is_sync(&s.name) && trusted(s));
     writers.retain(|(s, _)| !trusted(s));
-    writers.sort_by(|a, b| b.1.cmp(&a.1));
+    writers.sort_by_key(|w| std::cmp::Reverse(w.1));
 
     let to_suspect = |(s, d): &(&IoSample, u64)| Suspect {
         pid: s.pid,
@@ -115,11 +131,19 @@ pub fn rank_with(before: &[IoSample], after: &[IoSample], self_pid: u32, genuine
     };
     match writers.first() {
         Some(top) => Ranking {
-            verdict: if top.0.name.eq_ignore_ascii_case("explorer.exe") { Verdict::Explorer } else { Verdict::Process },
+            verdict: if top.0.name.eq_ignore_ascii_case("explorer.exe") {
+                Verdict::Explorer
+            } else {
+                Verdict::Process
+            },
             top: Some(to_suspect(top)),
             others: writers.iter().skip(1).take(2).map(to_suspect).collect(),
         },
-        None if sync_wrote => Ranking { verdict: Verdict::SyncOnly, top: None, others: vec![] },
+        None if sync_wrote => Ranking {
+            verdict: Verdict::SyncOnly,
+            top: None,
+            others: vec![],
+        },
         None => Ranking::unknown(),
     }
 }
@@ -140,7 +164,10 @@ impl Default for Sampler {
 
 impl Sampler {
     pub fn new() -> Sampler {
-        Sampler { sys: sysinfo::System::new(), history: VecDeque::with_capacity(HISTORY) }
+        Sampler {
+            sys: sysinfo::System::new(),
+            history: VecDeque::with_capacity(HISTORY),
+        }
     }
 
     pub fn tick(&mut self) {
@@ -148,7 +175,9 @@ impl Sampler {
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing().with_disk_usage().with_exe(UpdateKind::OnlyIfNotSet),
+            ProcessRefreshKind::nothing()
+                .with_disk_usage()
+                .with_exe(UpdateKind::OnlyIfNotSet),
         );
         let snap: Vec<IoSample> = self
             .sys
@@ -211,7 +240,9 @@ pub fn publisher_of(exe: &Path) -> Option<String> {
     #[cfg(windows)]
     unsafe {
         use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
+        };
         let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
         let path: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
         let size = GetFileVersionInfoSizeW(path.as_ptr(), std::ptr::null_mut());
@@ -225,15 +256,31 @@ pub fn publisher_of(exe: &Path) -> Option<String> {
         let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
         let mut len: u32 = 0;
         let mut langs: Vec<(u16, u16)> = vec![];
-        if VerQueryValueW(buf.as_ptr().cast(), wide("\\VarFileInfo\\Translation").as_ptr(), &mut ptr, &mut len) != 0 && len >= 4 {
+        if VerQueryValueW(
+            buf.as_ptr().cast(),
+            wide("\\VarFileInfo\\Translation").as_ptr(),
+            &mut ptr,
+            &mut len,
+        ) != 0
+            && len >= 4
+        {
             let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
-            langs.extend(pairs.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])));
+            langs.extend(
+                pairs
+                    .chunks(2)
+                    .filter(|c| c.len() == 2)
+                    .map(|c| (c[0], c[1])),
+            );
         }
         langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x040C, 0x04B0)]);
         for (l, cp) in langs {
             let key = wide(&format!("\\StringFileInfo\\{l:04x}{cp:04x}\\CompanyName"));
-            if VerQueryValueW(buf.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut len) != 0 && len > 1 {
-                let s = String::from_utf16_lossy(std::slice::from_raw_parts(ptr as *const u16, len as usize));
+            if VerQueryValueW(buf.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut len) != 0 && len > 1
+            {
+                let s = String::from_utf16_lossy(std::slice::from_raw_parts(
+                    ptr as *const u16,
+                    len as usize,
+                ));
                 let s = s.trim_end_matches('\0').trim().to_string();
                 if !s.is_empty() {
                     return Some(s);
@@ -254,12 +301,24 @@ mod tests {
     use super::*;
 
     fn s(pid: u32, name: &str, start: u64, written: u64) -> IoSample {
-        IoSample { pid, name: name.into(), exe: None, start_time: start, written }
+        IoSample {
+            pid,
+            name: name.into(),
+            exe: None,
+            start_time: start,
+            written,
+        }
     }
 
     #[test]
     fn fake_sync_tool_is_a_suspect() {
-        let s = |pid, name: &str, w| IoSample { pid, name: name.into(), exe: None, start_time: 1, written: w };
+        let s = |pid, name: &str, w| IoSample {
+            pid,
+            name: name.into(),
+            exe: None,
+            start_time: 1,
+            written: w,
+        };
         let before = vec![s(10, "OneDrive.exe", 0)];
         let after = vec![s(10, "OneDrive.exe", 5_000_000)];
         let r = rank_with(&before, &after, 1, &|_| false);
@@ -271,8 +330,18 @@ mod tests {
 
     #[test]
     fn rank_picks_biggest_writer() {
-        let b = [s(10, "a.exe", 1, 100), s(11, "evil.exe", 1, 0), s(12, "c.exe", 1, 0), s(13, "d.exe", 1, 0)];
-        let a = [s(10, "a.exe", 1, 200), s(11, "evil.exe", 1, 9_000_000), s(12, "c.exe", 1, 50), s(13, "d.exe", 1, 10)];
+        let b = [
+            s(10, "a.exe", 1, 100),
+            s(11, "evil.exe", 1, 0),
+            s(12, "c.exe", 1, 0),
+            s(13, "d.exe", 1, 0),
+        ];
+        let a = [
+            s(10, "a.exe", 1, 200),
+            s(11, "evil.exe", 1, 9_000_000),
+            s(12, "c.exe", 1, 50),
+            s(13, "d.exe", 1, 10),
+        ];
         let r = rank(&b, &a, 1);
         assert_eq!(r.verdict, Verdict::Process);
         assert_eq!(r.top.as_ref().unwrap().name, "evil.exe");
@@ -283,8 +352,18 @@ mod tests {
 
     #[test]
     fn rank_ignores_self_system_and_trusted() {
-        let b = [s(4, "System", 1, 0), s(77, "canary.exe", 1, 0), s(20, "msmpeng.exe", 1, 0), s(21, "x.exe", 1, 0)];
-        let a = [s(4, "System", 1, 9e9 as u64), s(77, "canary.exe", 1, 9e9 as u64), s(20, "msmpeng.exe", 1, 9e9 as u64), s(21, "x.exe", 1, 5)];
+        let b = [
+            s(4, "System", 1, 0),
+            s(77, "canary.exe", 1, 0),
+            s(20, "msmpeng.exe", 1, 0),
+            s(21, "x.exe", 1, 0),
+        ];
+        let a = [
+            s(4, "System", 1, 9e9 as u64),
+            s(77, "canary.exe", 1, 9e9 as u64),
+            s(20, "msmpeng.exe", 1, 9e9 as u64),
+            s(21, "x.exe", 1, 5),
+        ];
         let r = rank(&b, &a, 77);
         assert_eq!(r.top.unwrap().name, "x.exe");
         assert!(r.others.is_empty());
@@ -292,13 +371,22 @@ mod tests {
 
     #[test]
     fn rank_explorer_verdict() {
-        let r = rank(&[s(30, "explorer.exe", 1, 0)], &[s(30, "Explorer.EXE", 1, 10)], 1);
+        let r = rank(
+            &[s(30, "explorer.exe", 1, 0)],
+            &[s(30, "Explorer.EXE", 1, 10)],
+            1,
+        );
         assert_eq!(r.verdict, Verdict::Explorer);
     }
 
     #[test]
     fn rank_sync_only_verdict() {
-        let r = rank_with(&[s(40, "OneDrive.exe", 1, 0)], &[s(40, "OneDrive.exe", 1, 10)], 1, &|_| true);
+        let r = rank_with(
+            &[s(40, "OneDrive.exe", 1, 0)],
+            &[s(40, "OneDrive.exe", 1, 10)],
+            1,
+            &|_| true,
+        );
         assert_eq!(r.verdict, Verdict::SyncOnly);
         assert!(r.top.is_none());
     }
@@ -308,14 +396,22 @@ mod tests {
         let r = rank(&[s(50, "a.exe", 1, 10)], &[s(50, "a.exe", 1, 10)], 1);
         assert_eq!(r, Ranking::unknown());
         // Defender alone is trusted but not a sync tool.
-        let r = rank(&[s(20, "MsMpEng.exe", 1, 0)], &[s(20, "MsMpEng.exe", 1, 10)], 1);
+        let r = rank(
+            &[s(20, "MsMpEng.exe", 1, 0)],
+            &[s(20, "MsMpEng.exe", 1, 10)],
+            1,
+        );
         assert_eq!(r.verdict, Verdict::Unknown);
     }
 
     #[test]
     fn rank_pid_reuse_not_merged() {
         // Same pid, new start time: a new process, counted from zero, never diffed with the old one.
-        let r = rank(&[s(60, "old.exe", 1, 50_000)], &[s(60, "new.exe", 2, 9_999)], 1);
+        let r = rank(
+            &[s(60, "old.exe", 1, 50_000)],
+            &[s(60, "new.exe", 2, 9_999)],
+            1,
+        );
         assert_eq!(r.top.unwrap().written_delta, 9_999);
     }
 
@@ -330,7 +426,11 @@ mod tests {
     fn sampler_sees_current_process() {
         let mut sm = Sampler::new();
         sm.tick();
-        std::fs::write(std::env::temp_dir().join("canary-sampler-test.bin"), vec![1u8; 1 << 20]).unwrap();
+        std::fs::write(
+            std::env::temp_dir().join("canary-sampler-test.bin"),
+            vec![1u8; 1 << 20],
+        )
+        .unwrap();
         sm.tick();
         let (b, a) = sm.window(4);
         let me = std::process::id();

@@ -65,11 +65,23 @@ pub fn now_ms() -> i64 {
 }
 
 impl JournalEvent {
-    pub fn new(kind: &str, hits: &[TrapHit], ranking: &Ranking, action: Action, block_result: Option<BlockResult>) -> Self {
+    pub fn new(
+        kind: &str,
+        hits: &[TrapHit],
+        ranking: &Ranking,
+        action: Action,
+        block_result: Option<BlockResult>,
+    ) -> Self {
         JournalEvent {
             kind: kind.into(),
             ts: now_ms(),
-            traps: hits.iter().map(|h| JournalTrap { path: h.path.clone(), change: h.change.clone() }).collect(),
+            traps: hits
+                .iter()
+                .map(|h| JournalTrap {
+                    path: h.path.clone(),
+                    change: h.change.clone(),
+                })
+                .collect(),
             suspect: ranking.top.clone(),
             verdict: ranking.verdict,
             action,
@@ -80,7 +92,10 @@ impl JournalEvent {
 
 pub fn append(dir: &Path, ev: &JournalEvent) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    let mut f = OpenOptions::new().create(true).append(true).open(dir.join(JOURNAL_FILE))?;
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(JOURNAL_FILE))?;
     let mut line = serde_json::to_vec(ev)?;
     line.push(b'\n');
     f.write_all(&line)
@@ -89,7 +104,10 @@ pub fn append(dir: &Path, ev: &JournalEvent) -> io::Result<()> {
 /// The last `n` readable events, oldest first.
 pub fn read_last(dir: &Path, n: usize) -> Vec<JournalEvent> {
     let text = fs::read_to_string(dir.join(JOURNAL_FILE)).unwrap_or_default();
-    let all: Vec<JournalEvent> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let all: Vec<JournalEvent> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
     let skip = all.len().saturating_sub(n);
     all.into_iter().skip(skip).collect()
 }
@@ -99,10 +117,21 @@ mod tests {
     use super::*;
 
     fn ev(kind: &str) -> JournalEvent {
-        let hits = vec![TrapHit { trap_id: "a".into(), path: PathBuf::from(r"C:\x\!p.txt"), change: Change::Modified }];
+        let hits = vec![TrapHit {
+            trap_id: "a".into(),
+            path: PathBuf::from(r"C:\x\!p.txt"),
+            change: Change::Modified,
+        }];
         let ranking = Ranking {
             verdict: Verdict::Process,
-            top: Some(Suspect { pid: 9, name: "evil.exe".into(), exe: None, publisher: None, start_time: 1, written_delta: 5 }),
+            top: Some(Suspect {
+                pid: 9,
+                name: "evil.exe".into(),
+                exe: None,
+                publisher: None,
+                start_time: 1,
+                written_delta: 5,
+            }),
             others: vec![],
         };
         JournalEvent::new(kind, &hits, &ranking, Action::Block, Some(BlockResult::Ok))
@@ -117,14 +146,25 @@ mod tests {
         let r = read_last(d.path(), 2);
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].kind, SYNCED);
-        assert_eq!(r[1], JournalEvent { ts: r[1].ts, ..ev(PAUSED_RESYNC) });
+        assert_eq!(
+            r[1],
+            JournalEvent {
+                ts: r[1].ts,
+                ..ev(PAUSED_RESYNC)
+            }
+        );
     }
 
     #[test]
     fn journal_skips_bad_line() {
         let d = tempfile::tempdir().unwrap();
         append(d.path(), &ev(TRIPPED)).unwrap();
-        OpenOptions::new().append(true).open(d.path().join(JOURNAL_FILE)).unwrap().write_all(b"{broken\n").unwrap();
+        OpenOptions::new()
+            .append(true)
+            .open(d.path().join(JOURNAL_FILE))
+            .unwrap()
+            .write_all(b"{broken\n")
+            .unwrap();
         append(d.path(), &ev(TRIPPED)).unwrap();
         assert_eq!(read_last(d.path(), 10).len(), 2);
     }

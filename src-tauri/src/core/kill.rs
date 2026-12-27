@@ -22,8 +22,20 @@ pub enum BlockResult {
 
 /// Windows parts whose end means a crash or a forced restart: never stopped, even as admin.
 const CRITICAL: [&str; 14] = [
-    "System", "Registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe",
-    "lsass.exe", "lsaiso.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "spoolsv.exe", "sihost.exe",
+    "System",
+    "Registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "winlogon.exe",
+    "services.exe",
+    "lsass.exe",
+    "lsaiso.exe",
+    "svchost.exe",
+    "dwm.exe",
+    "fontdrvhost.exe",
+    "spoolsv.exe",
+    "sihost.exe",
 ];
 
 fn is_critical(name: &str) -> bool {
@@ -35,15 +47,22 @@ pub fn process_identity(pid: u32) -> Option<(u64, String)> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let mut sys = System::new();
     let p = Pid::from_u32(pid);
-    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[p]), true, ProcessRefreshKind::nothing());
-    sys.process(p).map(|pr| (pr.start_time(), pr.name().to_string_lossy().into_owned()))
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[p]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    sys.process(p)
+        .map(|pr| (pr.start_time(), pr.name().to_string_lossy().into_owned()))
 }
 
 pub fn terminate(pid: u32, start_time: u64) -> BlockResult {
     if pid == std::process::id() || pid == 0 || pid == 4 {
         return BlockResult::NotAllowed;
     }
-    let Some((st, name)) = process_identity(pid) else { return BlockResult::Gone };
+    let Some((st, name)) = process_identity(pid) else {
+        return BlockResult::Gone;
+    };
     if st != start_time {
         return BlockResult::Gone;
     }
@@ -53,10 +72,16 @@ pub fn terminate(pid: u32, start_time: u64) -> BlockResult {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
-        use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+        };
         let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
         if h.is_null() {
-            return if GetLastError() == ERROR_ACCESS_DENIED { BlockResult::Denied } else { BlockResult::Gone };
+            return if GetLastError() == ERROR_ACCESS_DENIED {
+                BlockResult::Denied
+            } else {
+                BlockResult::Gone
+            };
         }
         let ok = TerminateProcess(h, 1) != 0;
         let err = GetLastError();
@@ -79,7 +104,11 @@ mod tests {
     use std::process::{Command, Stdio};
 
     fn spawn_ping() -> std::process::Child {
-        Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap()
+        Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
     }
 
     #[test]
@@ -105,8 +134,16 @@ mod tests {
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
         let mut seen = 0;
         for name in ["csrss.exe", "lsass.exe", "svchost.exe", "winlogon.exe"] {
-            if let Some(p) = sys.processes().values().find(|p| p.name().eq_ignore_ascii_case(name)) {
-                assert_eq!(terminate(p.pid().as_u32(), p.start_time()), BlockResult::NotAllowed, "{name}");
+            if let Some(p) = sys
+                .processes()
+                .values()
+                .find(|p| p.name().eq_ignore_ascii_case(name))
+            {
+                assert_eq!(
+                    terminate(p.pid().as_u32(), p.start_time()),
+                    BlockResult::NotAllowed,
+                    "{name}"
+                );
                 seen += 1;
             }
         }
@@ -118,8 +155,15 @@ mod tests {
         assert_eq!(terminate(std::process::id(), 0), BlockResult::NotAllowed);
         let mut sys = sysinfo::System::new();
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        if let Some(p) = sys.processes().values().find(|p| p.name().eq_ignore_ascii_case("explorer.exe")) {
-            assert_eq!(terminate(p.pid().as_u32(), p.start_time()), BlockResult::NotAllowed);
+        if let Some(p) = sys
+            .processes()
+            .values()
+            .find(|p| p.name().eq_ignore_ascii_case("explorer.exe"))
+        {
+            assert_eq!(
+                terminate(p.pid().as_u32(), p.start_time()),
+                BlockResult::NotAllowed
+            );
         }
     }
 }

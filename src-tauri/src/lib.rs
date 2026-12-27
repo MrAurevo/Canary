@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Mr-Aurevo-X
 // Author: Mr-Aurevo-X | https://github.com/Mr-Aurevo-X
 
@@ -10,10 +10,10 @@
 //! links, crypto donations and the GitHub version check (the only network call,
 //! opt-out). Add your own commands below and register them in `run()`.
 
-pub mod core;
 pub mod alert;
 pub mod cleanup;
 pub mod commands;
+pub mod core;
 pub mod settings;
 pub mod tray;
 
@@ -711,7 +711,9 @@ pub fn run() {
     let minimized = args.iter().any(|a| a == "--minimized");
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            open_main(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
@@ -770,7 +772,10 @@ pub fn run() {
         .expect("error while building Canary")
         .run(|_app, ev| {
             // No window left is normal for a tray app: stay alive until "Quit".
-            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = ev {
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = ev
+            {
                 api.prevent_exit();
             }
         });
@@ -790,7 +795,11 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     let al = app.autolaunch();
     if s.autostart != al.is_enabled().unwrap_or(false) {
-        let _ = if s.autostart { al.enable() } else { al.disable() };
+        let _ = if s.autostart {
+            al.enable()
+        } else {
+            al.disable()
+        };
     }
 
     let pending: alert::Pending = Arc::new(Mutex::new(None));

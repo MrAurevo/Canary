@@ -21,10 +21,18 @@ struct Rig {
 
 impl Rig {
     fn new() -> Rig {
-        Rig { folder: tempfile::tempdir().unwrap(), data: tempfile::tempdir().unwrap() }
+        Rig {
+            folder: tempfile::tempdir().unwrap(),
+            data: tempfile::tempdir().unwrap(),
+        }
     }
     fn cfg(&self, folders: Vec<PathBuf>) -> EngineConfig {
-        EngineConfig { data_dir: self.data.path().into(), folders, lang: Lang::Fr, hidden: false }
+        EngineConfig {
+            data_dir: self.data.path().into(),
+            folders,
+            lang: Lang::Fr,
+            hidden: false,
+        }
     }
     fn start(&self) -> (Engine, Receiver<Incident>) {
         self.start_with(vec![self.folder.path().into()])
@@ -32,9 +40,13 @@ impl Rig {
     fn start_with(&self, folders: Vec<PathBuf>) -> (Engine, Receiver<Incident>) {
         let (tx, rx) = channel();
         let tx = Mutex::new(tx);
-        let e = Engine::start(self.cfg(folders), Box::new(move |i| {
-            let _ = tx.lock().unwrap().send(i);
-        }), Box::new(|| {}));
+        let e = Engine::start(
+            self.cfg(folders),
+            Box::new(move |i| {
+                let _ = tx.lock().unwrap().send(i);
+            }),
+            Box::new(|| {}),
+        );
         (e, rx)
     }
     fn trap(&self, name: &str) -> PathBuf {
@@ -64,13 +76,25 @@ fn engine_detects_fake_ransomware() {
         big.display(),
         rig.trap(PWD).display()
     );
-    let st = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap();
+    let st = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .status()
+        .unwrap();
     assert!(st.success());
     let inc = rx.recv_timeout(Duration::from_secs(8)).expect("incident");
     assert_eq!(inc.hits.len(), 1);
     assert!(!inc.while_closed);
     assert_eq!(inc.ranking.verdict, Verdict::Process, "{:?}", inc.ranking);
-    assert!(inc.ranking.top.as_ref().unwrap().name.eq_ignore_ascii_case("powershell.exe"), "{:?}", inc.ranking);
+    assert!(
+        inc.ranking
+            .top
+            .as_ref()
+            .unwrap()
+            .name
+            .eq_ignore_ascii_case("powershell.exe"),
+        "{:?}",
+        inc.ranking
+    );
     e.stop();
 }
 
@@ -83,11 +107,19 @@ fn engine_ignores_own_restore() {
     assert_eq!(e.resolve(inc.id, Action::Pass), None);
     no_more(&rx, 5);
     let st = e.status();
-    assert!(st.traps.iter().all(|t| t.state == TrapState::Intact), "{:?}", st.traps);
+    assert!(
+        st.traps.iter().all(|t| t.state == TrapState::Intact),
+        "{:?}",
+        st.traps
+    );
     let j = journal::read_last(rig.data.path(), 10);
     assert_eq!(j.last().unwrap().kind, journal::TRIPPED);
     assert_eq!(j.last().unwrap().action, Action::Pass);
-    assert_eq!(e.resolve(inc.id, Action::Pass), None, "second resolve is a no-op");
+    assert_eq!(
+        e.resolve(inc.id, Action::Pass),
+        None,
+        "second resolve is a no-op"
+    );
     e.stop();
 }
 
@@ -163,8 +195,15 @@ fn engine_pause_suppresses_and_resyncs() {
     no_more(&rx, 5);
     e.pause_until(None);
     assert!(!e.status().paused);
-    assert!(e.status().traps.iter().all(|t| t.state == TrapState::Intact));
-    assert_eq!(journal::read_last(rig.data.path(), 1)[0].kind, journal::PAUSED_RESYNC);
+    assert!(e
+        .status()
+        .traps
+        .iter()
+        .all(|t| t.state == TrapState::Intact));
+    assert_eq!(
+        journal::read_last(rig.data.path(), 1)[0].kind,
+        journal::PAUSED_RESYNC
+    );
     no_more(&rx, 4);
     e.stop();
 }
@@ -173,7 +212,15 @@ fn engine_pause_suppresses_and_resyncs() {
 fn engine_remove_trap_is_not_replanted() {
     let rig = Rig::new();
     let (e, rx) = rig.start();
-    let id = e.status().traps.iter().find(|t| t.record.path == rig.trap(PWD)).unwrap().record.id.clone();
+    let id = e
+        .status()
+        .traps
+        .iter()
+        .find(|t| t.record.path == rig.trap(PWD))
+        .unwrap()
+        .record
+        .id
+        .clone();
     e.remove_trap(&id);
     assert!(!rig.trap(PWD).exists());
     no_more(&rx, 4);
@@ -211,7 +258,9 @@ fn engine_disk_back_with_encrypted_trap_alerts_and_keeps_file() {
     fs::write(away.join(PWD), b"ENCRYPTED").unwrap();
     // Plugged back: no "check now" needed, and the changed trap is reported, not deleted.
     rename_retry(&away, &sub);
-    let inc = rx.recv_timeout(Duration::from_secs(8)).expect("incident after the disk came back");
+    let inc = rx
+        .recv_timeout(Duration::from_secs(8))
+        .expect("incident after the disk came back");
     assert!(inc.hits.iter().any(|h| h.path == sub.join(PWD)));
     e.stop();
 }

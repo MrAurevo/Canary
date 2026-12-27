@@ -86,7 +86,13 @@ pub fn cli(args: &[String]) -> Option<i32> {
         Some("--kill") => {
             let pid = args.get(2)?.parse().ok()?;
             let start = args.get(3)?.parse().ok()?;
-            Some(if crate::core::kill::terminate(pid, start) == BlockResult::Ok { 0 } else { 1 })
+            Some(
+                if crate::core::kill::terminate(pid, start) == BlockResult::Ok {
+                    0
+                } else {
+                    1
+                },
+            )
         }
         Some("--cleanup") => Some(crate::cleanup::run_cli()),
         _ => None,
@@ -124,7 +130,10 @@ pub fn canary_add_folder(app: AppHandle, state: State<'_, AppState>, path: Strin
     }
     let folders = {
         let mut s = lock(&state.settings);
-        if s.folders.iter().any(|f| f.to_string_lossy().eq_ignore_ascii_case(&p.to_string_lossy())) {
+        if s.folders.iter().any(|f| {
+            f.to_string_lossy()
+                .eq_ignore_ascii_case(&p.to_string_lossy())
+        }) {
             return json!({ "ok": false, "error": "already" });
         }
         s.folders.push(p);
@@ -171,7 +180,12 @@ pub fn canary_journal(state: State<'_, AppState>, n: Option<usize>) -> Value {
 }
 
 #[tauri::command]
-pub fn canary_set_setting(app: AppHandle, state: State<'_, AppState>, key: String, value: bool) -> Value {
+pub fn canary_set_setting(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    value: bool,
+) -> Value {
     {
         let mut s = lock(&state.settings);
         match key.as_str() {
@@ -224,7 +238,11 @@ pub fn canary_alert_decide(app: AppHandle, state: State<'_, AppState>, action: S
     let Some(p) = lock(&state.pending).take() else {
         return json!({ "ok": false, "error": "no_alert" });
     };
-    let action = if action == "block" { Action::Block } else { Action::Pass };
+    let action = if action == "block" {
+        Action::Block
+    } else {
+        Action::Pass
+    };
     // Block stops the suspect on screen only; the merged incidents just get their traps back.
     let result = state.engine.resolve(p.shown_id, action);
     for id in std::iter::once(p.incident.id).chain(p.extra_ids.iter().copied()) {
@@ -232,7 +250,11 @@ pub fn canary_alert_decide(app: AppHandle, state: State<'_, AppState>, action: S
             state.engine.resolve_restore(id, action);
         }
     }
-    *lock(&state.last_denied) = if result == Some(BlockResult::Denied) { p.incident.ranking.top.clone() } else { None };
+    *lock(&state.last_denied) = if result == Some(BlockResult::Denied) {
+        p.incident.ranking.top.clone()
+    } else {
+        None
+    };
     refresh(&app);
     ok(json!({ "result": result }))
 }
@@ -243,7 +265,13 @@ pub fn canary_elevate_kill(state: State<'_, AppState>) -> Value {
     let Some(s) = lock(&state.last_denied).clone() else {
         return json!({ "ok": false, "error": "nothing_denied" });
     };
-    match shell_execute("runas", &std::env::current_exe().unwrap_or_default().to_string_lossy(), &format!("--kill {} {}", s.pid, s.start_time)) {
+    match shell_execute(
+        "runas",
+        &std::env::current_exe()
+            .unwrap_or_default()
+            .to_string_lossy(),
+        &format!("--kill {} {}", s.pid, s.start_time),
+    ) {
         true => {
             *lock(&state.last_denied) = None;
             ok(json!({}))
@@ -292,7 +320,14 @@ fn shell_execute(verb: &str, file: &str, params: &str) -> bool {
         use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
         let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
         let (v, f, p) = (w(verb), w(file), w(params));
-        let r = ShellExecuteW(std::ptr::null_mut(), v.as_ptr(), f.as_ptr(), p.as_ptr(), std::ptr::null(), SW_SHOWNORMAL);
+        let r = ShellExecuteW(
+            std::ptr::null_mut(),
+            v.as_ptr(),
+            f.as_ptr(),
+            p.as_ptr(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        );
         r as isize > 32
     }
     #[cfg(not(windows))]

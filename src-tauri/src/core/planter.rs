@@ -43,7 +43,10 @@ fn backup_path(data_dir: &Path, id: &str) -> PathBuf {
 }
 
 fn seed_for(path: &Path) -> u64 {
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
     let h = sha256_hex(path.to_string_lossy().as_bytes());
     t ^ u64::from_str_radix(&h[..16], 16).unwrap_or(0)
 }
@@ -55,7 +58,8 @@ pub fn set_hidden(path: &Path, hidden: bool) -> io::Result<()> {
     {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::Storage::FileSystem::{
-            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, INVALID_FILE_ATTRIBUTES,
+            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL,
+            INVALID_FILE_ATTRIBUTES,
         };
         let w: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         unsafe {
@@ -63,7 +67,11 @@ pub fn set_hidden(path: &Path, hidden: bool) -> io::Result<()> {
             if a == INVALID_FILE_ATTRIBUTES {
                 return Err(io::Error::last_os_error());
             }
-            let mut n = if hidden { a | FILE_ATTRIBUTE_HIDDEN } else { a & !FILE_ATTRIBUTE_HIDDEN };
+            let mut n = if hidden {
+                a | FILE_ATTRIBUTE_HIDDEN
+            } else {
+                a & !FILE_ATTRIBUTE_HIDDEN
+            };
             if n == 0 {
                 n = FILE_ATTRIBUTE_NORMAL;
             }
@@ -82,7 +90,9 @@ pub fn is_hidden(path: &Path) -> bool {
     {
         use std::os::windows::fs::MetadataExt;
         const HIDDEN: u32 = 0x2;
-        return fs::metadata(path).map(|m| m.file_attributes() & HIDDEN != 0).unwrap_or(false);
+        fs::metadata(path)
+            .map(|m| m.file_attributes() & HIDDEN != 0)
+            .unwrap_or(false)
     }
     #[cfg(not(windows))]
     {
@@ -102,7 +112,14 @@ fn write_trap(path: &Path, bytes: &[u8], hidden: bool) -> Result<(), PlantError>
     Ok(())
 }
 
-fn write_one(folder: &Path, path: PathBuf, kind: super::bait::BaitKind, lang: Lang, data_dir: &Path, hidden: bool) -> Result<TrapRecord, PlantError> {
+fn write_one(
+    folder: &Path,
+    path: PathBuf,
+    kind: super::bait::BaitKind,
+    lang: Lang,
+    data_dir: &Path,
+    hidden: bool,
+) -> Result<TrapRecord, PlantError> {
     let bytes = render(kind, lang, seed_for(&path));
     write_trap(&path, &bytes, hidden)?;
     let id = trap_id(&path);
@@ -120,7 +137,12 @@ fn write_one(folder: &Path, path: PathBuf, kind: super::bait::BaitKind, lang: La
 }
 
 /// Write the 3 baits of `lang` in `folder`.
-pub fn plant(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool) -> Result<Vec<TrapRecord>, PlantError> {
+pub fn plant(
+    folder: &Path,
+    lang: Lang,
+    data_dir: &Path,
+    hidden: bool,
+) -> Result<Vec<TrapRecord>, PlantError> {
     match plant_some(folder, lang, data_dir, hidden, &|_| false) {
         (recs, None) => Ok(recs),
         (_, Some(e)) => Err(e),
@@ -129,7 +151,13 @@ pub fn plant(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool) -> Result
 
 /// Write the baits of `lang` in `folder` except those `skip` rejects. Returns what was
 /// written even when one bait fails, so no written trap is ever forgotten.
-pub fn plant_some(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool, skip: &dyn Fn(&Path) -> bool) -> (Vec<TrapRecord>, Option<PlantError>) {
+pub fn plant_some(
+    folder: &Path,
+    lang: Lang,
+    data_dir: &Path,
+    hidden: bool,
+    skip: &dyn Fn(&Path) -> bool,
+) -> (Vec<TrapRecord>, Option<PlantError>) {
     if !folder.is_dir() {
         return (vec![], Some(PlantError::Unavailable(folder.to_path_buf())));
     }
@@ -150,17 +178,33 @@ pub fn plant_some(folder: &Path, lang: Lang, data_dir: &Path, hidden: bool, skip
 }
 
 /// Put a trap back with fresh content; returns the updated record.
-pub fn restore(rec: &TrapRecord, data_dir: &Path, lang: Lang, hidden: bool) -> Result<TrapRecord, PlantError> {
+pub fn restore(
+    rec: &TrapRecord,
+    data_dir: &Path,
+    lang: Lang,
+    hidden: bool,
+) -> Result<TrapRecord, PlantError> {
     if !rec.folder.is_dir() {
         return Err(PlantError::Unavailable(rec.folder.clone()));
     }
-    write_one(&rec.folder, rec.path.clone(), rec.kind, lang, data_dir, hidden)
+    write_one(
+        &rec.folder,
+        rec.path.clone(),
+        rec.kind,
+        lang,
+        data_dir,
+        hidden,
+    )
 }
 
 /// Accept the file on disk as the new reference (change came from a sync tool).
 pub fn accept_current(rec: &TrapRecord) -> io::Result<TrapRecord> {
     let (sha256, size) = hash_file(&rec.path)?;
-    Ok(TrapRecord { sha256, size, ..rec.clone() })
+    Ok(TrapRecord {
+        sha256,
+        size,
+        ..rec.clone()
+    })
 }
 
 /// Delete a trap and its backup copy. A missing file is not an error.
@@ -183,7 +227,12 @@ pub fn remove_if_unchanged(rec: &TrapRecord, data_dir: &Path) -> bool {
     if !rec.path.exists() {
         return true;
     }
-    if super::store::hash_file(&rec.path).ok().map(|(h, _)| h).as_deref() != Some(rec.sha256.as_str()) {
+    if super::store::hash_file(&rec.path)
+        .ok()
+        .map(|(h, _)| h)
+        .as_deref()
+        != Some(rec.sha256.as_str())
+    {
         return false;
     }
     let _ = set_hidden(&rec.path, false);
@@ -205,7 +254,10 @@ mod tests {
         let (name, _) = bait_set(Lang::Fr)[0];
         std::fs::write(f.path().join(name), b"my real passwords").unwrap();
         let recs = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
-        assert_eq!(std::fs::read(f.path().join(name)).unwrap(), b"my real passwords");
+        assert_eq!(
+            std::fs::read(f.path().join(name)).unwrap(),
+            b"my real passwords"
+        );
         assert!(recs.iter().all(|r| r.path != f.path().join(name)));
     }
 
@@ -234,7 +286,9 @@ mod tests {
     #[test]
     fn restore_changes_content_and_hash() {
         let (f, d) = dirs();
-        let r = plant(f.path(), Lang::En, d.path(), false).unwrap().remove(0);
+        let r = plant(f.path(), Lang::En, d.path(), false)
+            .unwrap()
+            .remove(0);
         fs::write(&r.path, b"encrypted").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2));
         let n = restore(&r, d.path(), Lang::En, false).unwrap();
@@ -245,7 +299,9 @@ mod tests {
     #[test]
     fn remove_deletes_file_and_backup() {
         let (f, d) = dirs();
-        let r = plant(f.path(), Lang::Fr, d.path(), false).unwrap().remove(0);
+        let r = plant(f.path(), Lang::Fr, d.path(), false)
+            .unwrap()
+            .remove(0);
         remove(&r, d.path()).unwrap();
         assert!(!r.path.exists());
         assert!(!d.path().join("backup").join(&r.id).exists());
@@ -256,7 +312,9 @@ mod tests {
     fn plant_readonly_file_is_blocked() {
         let (f, d) = dirs();
         // Windows refusing the write (read-only, Controlled folder access) reads as Blocked.
-        let rec = plant(f.path(), Lang::Fr, d.path(), false).unwrap().remove(0);
+        let rec = plant(f.path(), Lang::Fr, d.path(), false)
+            .unwrap()
+            .remove(0);
         let p = rec.path.clone();
         let mut perm = fs::metadata(&p).unwrap().permissions();
         perm.set_readonly(true);
@@ -300,7 +358,9 @@ mod tests {
     #[test]
     fn accept_current_rehashes() {
         let (f, d) = dirs();
-        let r = plant(f.path(), Lang::Fr, d.path(), false).unwrap().remove(0);
+        let r = plant(f.path(), Lang::Fr, d.path(), false)
+            .unwrap()
+            .remove(0);
         fs::write(&r.path, b"synced").unwrap();
         let a = accept_current(&r).unwrap();
         assert_eq!(a.sha256, sha256_hex(b"synced"));

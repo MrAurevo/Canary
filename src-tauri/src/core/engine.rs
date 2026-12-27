@@ -134,17 +134,30 @@ impl Inner {
 
     /// Plant the missing traps of a folder; record the folder's state.
     fn ensure_folder(&mut self, folder: &Path) {
-        let have: HashSet<String> = self.store.traps.iter().filter(|t| t.folder == folder).map(|t| key(&t.path)).collect();
+        let have: HashSet<String> = self
+            .store
+            .traps
+            .iter()
+            .filter(|t| t.folder == folder)
+            .map(|t| key(&t.path))
+            .collect();
         let removed: HashSet<String> = self.store.removed.iter().cloned().collect();
         let skip = |p: &Path| have.contains(&key(p)) || removed.contains(&key(p));
-        let (recs, err) = plant_some(folder, self.cfg.lang, &self.cfg.data_dir, self.cfg.hidden, &skip);
+        let (recs, err) = plant_some(
+            folder,
+            self.cfg.lang,
+            &self.cfg.data_dir,
+            self.cfg.hidden,
+            &skip,
+        );
         for r in recs {
             self.store.upsert(r);
         }
         match err {
             Some(e) => self.set_folder_err(folder, &e),
             None => {
-                self.folder_states.insert(folder.to_path_buf(), FolderState::Ok);
+                self.folder_states
+                    .insert(folder.to_path_buf(), FolderState::Ok);
             }
         }
         self.save();
@@ -183,20 +196,36 @@ impl Inner {
         let traps = self.store.traps.clone();
         for t in traps {
             if !t.folder.is_dir() {
-                self.folder_states.insert(t.folder.clone(), FolderState::Unavailable);
+                self.folder_states
+                    .insert(t.folder.clone(), FolderState::Unavailable);
                 self.unwatch(&t.folder.clone());
                 continue;
             }
             if let Some(change) = classify(&t, None) {
-                hits.push(TrapHit { trap_id: t.id.clone(), path: t.path.clone(), change });
+                hits.push(TrapHit {
+                    trap_id: t.id.clone(),
+                    path: t.path.clone(),
+                    change,
+                });
             }
         }
         hits
     }
 
-    fn new_incident(&mut self, hits: Vec<TrapHit>, ranking: Ranking, while_closed: bool) -> Incident {
+    fn new_incident(
+        &mut self,
+        hits: Vec<TrapHit>,
+        ranking: Ranking,
+        while_closed: bool,
+    ) -> Incident {
         self.next_id += 1;
-        let inc = Incident { id: self.next_id, ts: now_ms(), hits, ranking, while_closed };
+        let inc = Incident {
+            id: self.next_id,
+            ts: now_ms(),
+            hits,
+            ranking,
+            while_closed,
+        };
         self.pending.insert(inc.id, inc.clone());
         inc
     }
@@ -237,7 +266,8 @@ impl Engine {
             let incident = {
                 let mut g = lock(&s.inner);
                 let hits = g.changed_traps();
-                let inc = (!hits.is_empty()).then(|| g.new_incident(hits, Ranking::unknown(), true));
+                let inc =
+                    (!hits.is_empty()).then(|| g.new_incident(hits, Ranking::unknown(), true));
                 let folders = g.cfg.folders.clone();
                 for f in folders {
                     g.ensure_folder(&f);
@@ -252,8 +282,14 @@ impl Engine {
         let s1 = shared.clone();
         let s2 = shared.clone();
         let threads = vec![
-            std::thread::Builder::new().name("canary-events".into()).spawn(move || event_loop(s1, rx)).expect("thread"),
-            std::thread::Builder::new().name("canary-clock".into()).spawn(move || clock_loop(s2)).expect("thread"),
+            std::thread::Builder::new()
+                .name("canary-events".into())
+                .spawn(move || event_loop(s1, rx))
+                .expect("thread"),
+            std::thread::Builder::new()
+                .name("canary-clock".into())
+                .spawn(move || clock_loop(s2))
+                .expect("thread"),
         ];
         Engine { shared, threads }
     }
@@ -286,11 +322,18 @@ impl Engine {
             .cfg
             .folders
             .iter()
-            .map(|f| FolderStatus { path: f.clone(), state: *g.folder_states.get(f).unwrap_or(&FolderState::Unavailable) })
+            .map(|f| FolderStatus {
+                path: f.clone(),
+                state: *g.folder_states.get(f).unwrap_or(&FolderState::Unavailable),
+            })
             .collect();
         Status {
             paused: g.paused(),
-            paused_until: g.paused_until.filter(|_| g.paused()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64),
+            paused_until: g
+                .paused_until
+                .filter(|_| g.paused())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64),
             traps,
             folders,
             last_check: g.last_check,
@@ -314,9 +357,21 @@ impl Engine {
     pub fn set_folders(&self, folders: Vec<PathBuf>) {
         {
             let mut g = lock(&self.shared.inner);
-            let gone: Vec<PathBuf> = g.cfg.folders.iter().filter(|f| !folders.contains(f)).cloned().collect();
+            let gone: Vec<PathBuf> = g
+                .cfg
+                .folders
+                .iter()
+                .filter(|f| !folders.contains(f))
+                .cloned()
+                .collect();
             for f in &gone {
-                let recs: Vec<TrapRecord> = g.store.traps.iter().filter(|t| &t.folder == f).cloned().collect();
+                let recs: Vec<TrapRecord> = g
+                    .store
+                    .traps
+                    .iter()
+                    .filter(|t| &t.folder == f)
+                    .cloned()
+                    .collect();
                 for r in recs {
                     planter::remove_if_unchanged(&r, &g.cfg.data_dir);
                 }
@@ -408,7 +463,10 @@ impl Engine {
                 }
             }
             g.save();
-            let _ = journal::append(&g.cfg.data_dir, &JournalEvent::new(journal::TRIPPED, &inc.hits, &inc.ranking, action, result));
+            let _ = journal::append(
+                &g.cfg.data_dir,
+                &JournalEvent::new(journal::TRIPPED, &inc.hits, &inc.ranking, action, result),
+            );
         }
         (self.shared.on_change)();
         result
@@ -420,7 +478,11 @@ impl Engine {
     }
 }
 
-fn make_watcher(tx: SyncSender<notify::Event>, force: Arc<AtomicBool>, rewatch: Arc<AtomicBool>) -> Option<RecommendedWatcher> {
+fn make_watcher(
+    tx: SyncSender<notify::Event>,
+    force: Arc<AtomicBool>,
+    rewatch: Arc<AtomicBool>,
+) -> Option<RecommendedWatcher> {
     notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
         Ok(ev) => {
             // Windows' buffer overflowed (a burst): some changes were never reported.
@@ -477,7 +539,16 @@ fn handle_event_inner(s: &Shared, ev: notify::Event) -> bool {
             if let (Some((id, t)), Some(to)) = (g.last_rename_from.take(), ev.paths.first()) {
                 if now.duration_since(t) < Duration::from_secs(1) {
                     if let Some(r) = g.store.find(&id).cloned() {
-                        g.grouper.push(TrapHit { trap_id: id, path: r.path, change: Change::Renamed { to: Some(to.clone()) } }, now);
+                        g.grouper.push(
+                            TrapHit {
+                                trap_id: id,
+                                path: r.path,
+                                change: Change::Renamed {
+                                    to: Some(to.clone()),
+                                },
+                            },
+                            now,
+                        );
                     }
                 }
             }
@@ -486,7 +557,14 @@ fn handle_event_inner(s: &Shared, ev: notify::Event) -> bool {
         EventKind::Modify(ModifyKind::Name(RenameMode::Both)) if ev.paths.len() == 2 => {
             if let Some(r) = is_trap_path(&g.store, &ev.paths[0]).cloned() {
                 if let Some(change) = classify(&r, Some(ev.paths[1].clone())) {
-                    g.grouper.push(TrapHit { trap_id: r.id, path: r.path, change }, now);
+                    g.grouper.push(
+                        TrapHit {
+                            trap_id: r.id,
+                            path: r.path,
+                            change,
+                        },
+                        now,
+                    );
                 }
             }
             return !was_open && g.grouper.is_open();
@@ -500,12 +578,24 @@ fn handle_event_inner(s: &Shared, ev: notify::Event) -> bool {
         _ => {}
     }
     for p in &ev.paths {
-        let Some(r) = is_trap_path(&g.store, p).cloned() else { continue };
-        if matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) {
+        let Some(r) = is_trap_path(&g.store, p).cloned() else {
+            continue;
+        };
+        if matches!(
+            ev.kind,
+            EventKind::Modify(ModifyKind::Name(RenameMode::From))
+        ) {
             g.last_rename_from = Some((r.id.clone(), now));
         }
         if let Some(change) = classify(&r, None) {
-            g.grouper.push(TrapHit { trap_id: r.id, path: r.path, change }, now);
+            g.grouper.push(
+                TrapHit {
+                    trap_id: r.id,
+                    path: r.path,
+                    change,
+                },
+                now,
+            );
         }
     }
     !was_open && g.grouper.is_open()
@@ -529,11 +619,14 @@ fn handle_group(s: &Shared, hits: Vec<TrapHit>) {
         // A trap whose whole folder vanished is an unplugged disk, not an attack.
         let mut kept = vec![];
         for h in hits {
-            let Some(r) = g.store.find(&h.trap_id).cloned() else { continue };
+            let Some(r) = g.store.find(&h.trap_id).cloned() else {
+                continue;
+            };
             if r.folder.is_dir() {
                 kept.push(h);
             } else {
-                g.folder_states.insert(r.folder.clone(), FolderState::Unavailable);
+                g.folder_states
+                    .insert(r.folder.clone(), FolderState::Unavailable);
                 g.unwatch(&r.folder);
             }
         }
@@ -541,7 +634,9 @@ fn handle_group(s: &Shared, hits: Vec<TrapHit>) {
             None
         } else if ranking.verdict == Verdict::SyncOnly {
             for h in &kept {
-                let Some(r) = g.store.find(&h.trap_id).cloned() else { continue };
+                let Some(r) = g.store.find(&h.trap_id).cloned() else {
+                    continue;
+                };
                 if r.path.exists() {
                     if let Ok(n) = planter::accept_current(&r) {
                         g.store.upsert(n);
@@ -551,7 +646,10 @@ fn handle_group(s: &Shared, hits: Vec<TrapHit>) {
                 }
             }
             g.save();
-            let _ = journal::append(&g.cfg.data_dir, &JournalEvent::new(journal::SYNCED, &kept, &ranking, Action::None, None));
+            let _ = journal::append(
+                &g.cfg.data_dir,
+                &JournalEvent::new(journal::SYNCED, &kept, &ranking, Action::None, None),
+            );
             None
         } else {
             Some(g.new_incident(kept, ranking, false))
@@ -574,7 +672,16 @@ fn resume(s: &Shared) {
     }
     g.save();
     if !hits.is_empty() {
-        let _ = journal::append(&g.cfg.data_dir, &JournalEvent::new(journal::PAUSED_RESYNC, &hits, &Ranking::unknown(), Action::None, None));
+        let _ = journal::append(
+            &g.cfg.data_dir,
+            &JournalEvent::new(
+                journal::PAUSED_RESYNC,
+                &hits,
+                &Ranking::unknown(),
+                Action::None,
+                None,
+            ),
+        );
     }
 }
 
@@ -606,12 +713,18 @@ fn clock_loop(s: Arc<Shared>) {
         // A folder that was gone is back (disk plugged in again): don't wait 10 minutes.
         {
             let g = lock(&s.inner);
-            if g.folder_states.iter().any(|(f, st)| *st == FolderState::Unavailable && f.is_dir()) {
+            if g.folder_states
+                .iter()
+                .any(|(f, st)| *st == FolderState::Unavailable && f.is_dir())
+            {
                 s.force_check.store(true, Ordering::SeqCst);
             }
         }
 
-        if paused || (last_full.elapsed() < FULL_CHECK_EVERY && !s.force_check.swap(false, Ordering::SeqCst)) {
+        if paused
+            || (last_full.elapsed() < FULL_CHECK_EVERY
+                && !s.force_check.swap(false, Ordering::SeqCst))
+        {
             continue;
         }
         last_full = Instant::now();
@@ -633,8 +746,15 @@ fn clock_loop(s: Arc<Shared>) {
             }
             let hits = g.changed_traps();
             // Traps already waiting for a decision are not reported twice.
-            let open: HashSet<String> = g.pending.values().flat_map(|i| i.hits.iter().map(|h| h.trap_id.clone())).collect();
-            let hits: Vec<TrapHit> = hits.into_iter().filter(|h| !open.contains(&h.trap_id)).collect();
+            let open: HashSet<String> = g
+                .pending
+                .values()
+                .flat_map(|i| i.hits.iter().map(|h| h.trap_id.clone()))
+                .collect();
+            let hits: Vec<TrapHit> = hits
+                .into_iter()
+                .filter(|h| !open.contains(&h.trap_id))
+                .collect();
             g.last_check = now_ms();
             (!hits.is_empty()).then(|| g.new_incident(hits, Ranking::unknown(), false))
         };

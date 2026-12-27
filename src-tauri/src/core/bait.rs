@@ -81,7 +81,9 @@ impl Rng {
     }
     fn secret(&mut self) -> String {
         const CH: &[u8] = b"abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!$#";
-        (0..12).map(|_| CH[(self.next() % CH.len() as u64) as usize] as char).collect()
+        (0..12)
+            .map(|_| CH[(self.next() % CH.len() as u64) as usize] as char)
+            .collect()
     }
 }
 
@@ -97,7 +99,9 @@ pub fn render(kind: BaitKind, lang: Lang, seed: u64) -> Vec<u8> {
 }
 
 fn passwords_txt(r: &mut Rng, lang: Lang) -> String {
-    let services = ["Banque", "Impots", "Gmail", "Amazon", "Netflix", "Freebox", "Mutuelle", "PayPal", "Steam"];
+    let services = [
+        "Banque", "Impots", "Gmail", "Amazon", "Netflix", "Freebox", "Mutuelle", "PayPal", "Steam",
+    ];
     let title = match lang {
         Lang::Fr => "Mots de passe (ne pas partager)",
         Lang::En => "Passwords (do not share)",
@@ -109,8 +113,15 @@ fn passwords_txt(r: &mut Rng, lang: Lang) -> String {
     let mut s = format!("{title}\r\n\r\n");
     for _ in 0..r.range(6, 9) {
         let svc = r.pick(&services);
-        let login = format!("{}{}", r.pick(&["m.dupont", "julie.l", "admin", "famille", "perso"]), r.range(1, 99));
-        s.push_str(&format!("{svc} : {user} {login} / {pass} {}\r\n", r.secret()));
+        let login = format!(
+            "{}{}",
+            r.pick(&["m.dupont", "julie.l", "admin", "famille", "perso"]),
+            r.range(1, 99)
+        );
+        s.push_str(&format!(
+            "{svc} : {user} {login} / {pass} {}\r\n",
+            r.secret()
+        ));
     }
     s
 }
@@ -127,8 +138,12 @@ fn lease_lines(r: &mut Rng, lang: Lang) -> Vec<String> {
             format!("Fait à {city}, le {day:02}/{month:02}/2026."),
             format!("Loyer mensuel : {rent},00 EUR, payable le 1er de chaque mois."),
             format!("Garantie locative : {deposit},00 EUR sur compte bloqué."),
-            format!("Durée : {} ans à compter de la prise d'effet.", r.range(3, 9)),
-            "Signatures du bailleur et du preneur précédées de la mention « lu et approuvé ».".into(),
+            format!(
+                "Durée : {} ans à compter de la prise d'effet.",
+                r.range(3, 9)
+            ),
+            "Signatures du bailleur et du preneur précédées de la mention « lu et approuvé »."
+                .into(),
         ],
         Lang::En => vec![
             "RESIDENTIAL LEASE AGREEMENT".into(),
@@ -143,21 +158,52 @@ fn lease_lines(r: &mut Rng, lang: Lang) -> Vec<String> {
 
 fn account_rows(r: &mut Rng, lang: Lang) -> Vec<(String, String, i64)> {
     let (head, labels): ((&str, &str, &str), &[&str]) = match lang {
-        Lang::Fr => (("Date", "Libellé", "Montant"), &["Salaire", "Loyer", "Électricité", "Courses", "Assurance auto", "Épargne", "Remboursement prêt", "Internet"]),
-        Lang::En => (("Date", "Label", "Amount"), &["Salary", "Rent", "Electricity", "Groceries", "Car insurance", "Savings", "Loan repayment", "Internet"]),
+        Lang::Fr => (
+            ("Date", "Libellé", "Montant"),
+            &[
+                "Salaire",
+                "Loyer",
+                "Électricité",
+                "Courses",
+                "Assurance auto",
+                "Épargne",
+                "Remboursement prêt",
+                "Internet",
+            ],
+        ),
+        Lang::En => (
+            ("Date", "Label", "Amount"),
+            &[
+                "Salary",
+                "Rent",
+                "Electricity",
+                "Groceries",
+                "Car insurance",
+                "Savings",
+                "Loan repayment",
+                "Internet",
+            ],
+        ),
     };
     let mut rows = vec![(head.0.to_string(), head.1.to_string(), i64::MIN)];
     for _ in 0..r.range(14, 24) {
         let label = r.pick(labels);
         let amount = r.range(900, 320_000) as i64;
-        let sign = if r.next() % 4 == 0 { 1 } else { -1 };
-        rows.push((format!("2026-{:02}-{:02}", r.range(1, 12), r.range(1, 28)), label.to_string(), sign * amount));
+        let sign = if r.next().is_multiple_of(4) { 1 } else { -1 };
+        rows.push((
+            format!("2026-{:02}-{:02}", r.range(1, 12), r.range(1, 28)),
+            label.to_string(),
+            sign * amount,
+        ));
     }
     rows
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn zip_files(files: &[(&str, String)]) -> Vec<u8> {
@@ -165,7 +211,8 @@ fn zip_files(files: &[(&str, String)]) -> Vec<u8> {
     let mut buf = std::io::Cursor::new(Vec::new());
     {
         let mut z = zip::ZipWriter::new(&mut buf);
-        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opt = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
         for (name, body) in files {
             z.start_file(*name, opt).expect("zip entry");
             z.write_all(body.as_bytes()).expect("zip write");
@@ -180,7 +227,12 @@ const XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 fn docx(lines: &[String]) -> Vec<u8> {
     let paras: String = lines
         .iter()
-        .map(|l| format!("<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(l)))
+        .map(|l| {
+            format!(
+                "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+                esc(l)
+            )
+        })
         .collect();
     zip_files(&[
         ("[Content_Types].xml", format!("{XML}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")),
@@ -194,9 +246,16 @@ fn xlsx(rows: &[(String, String, i64)]) -> Vec<u8> {
     for (i, (d, l, a)) in rows.iter().enumerate() {
         let n = i + 1;
         let c = if *a == i64::MIN {
-            format!("<c r=\"C{n}\" t=\"inlineStr\"><is><t>{}</t></is></c>", if l == "Label" { "Amount" } else { "Montant" })
+            format!(
+                "<c r=\"C{n}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+                if l == "Label" { "Amount" } else { "Montant" }
+            )
         } else {
-            format!("<c r=\"C{n}\"><v>{}.{:02}</v></c>", a / 100, (a % 100).abs())
+            format!(
+                "<c r=\"C{n}\"><v>{}.{:02}</v></c>",
+                a / 100,
+                (a % 100).abs()
+            )
         };
         sheet.push_str(&format!(
             "<row r=\"{n}\"><c r=\"A{n}\" t=\"inlineStr\"><is><t>{}</t></is></c><c r=\"B{n}\" t=\"inlineStr\"><is><t>{}</t></is></c>{c}</row>",
@@ -217,7 +276,11 @@ fn pdf(lines: &[String]) -> Vec<u8> {
     let pdf_str = |s: &str| -> Vec<u8> {
         let mut o = vec![b'('];
         for ch in s.chars() {
-            let b = if (ch as u32) < 256 { ch as u32 as u8 } else { b'?' };
+            let b = if (ch as u32) < 256 {
+                ch as u32 as u8
+            } else {
+                b'?'
+            };
             if matches!(b, b'(' | b')' | b'\\') {
                 o.push(b'\\');
             }
@@ -252,7 +315,13 @@ fn pdf(lines: &[String]) -> Vec<u8> {
     for off in offsets {
         out.extend(format!("{off:010} 00000 n \n").into_bytes());
     }
-    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).into_bytes());
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .into_bytes(),
+    );
     out
 }
 
@@ -265,7 +334,10 @@ mod tests {
 
     fn names(bytes: &[u8]) -> Vec<String> {
         let z = zip::ZipArchive::new(Cursor::new(bytes.to_vec())).expect("valid zip");
-        z.file_names().filter_map(|n| n.ok()).map(|n| n.to_string()).collect()
+        z.file_names()
+            .filter_map(|n| n.ok())
+            .map(|n| n.to_string())
+            .collect()
     }
 
     #[test]

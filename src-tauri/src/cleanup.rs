@@ -45,9 +45,15 @@ pub fn run_cli() -> i32 {
 fn stop_other_instances() {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let me = std::process::id();
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
     let mut sys = System::new();
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always));
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
+    );
     for (pid, p) in sys.processes() {
         if pid.as_u32() != me && p.exe().is_some_and(|e| e.eq(exe.as_path())) {
             p.kill();
@@ -65,9 +71,20 @@ mod tests {
     fn cleanup_removes_planted_traps() {
         let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let recs = planter::plant(f.path(), Lang::Fr, d.path(), true).unwrap();
-        TrapStore { traps: recs.clone(), removed: vec![] }.save(d.path()).unwrap();
+        TrapStore {
+            traps: recs.clone(),
+            removed: vec![],
+        }
+        .save(d.path())
+        .unwrap();
         let rep = cleanup(d.path());
-        assert_eq!(rep, CleanupReport { removed: recs.len(), kept: 0 });
+        assert_eq!(
+            rep,
+            CleanupReport {
+                removed: recs.len(),
+                kept: 0
+            }
+        );
         assert!(recs.iter().all(|r| !r.path.exists()));
         assert!(!d.path().join(TRAPS_FILE).exists());
     }
@@ -76,7 +93,12 @@ mod tests {
     fn cleanup_keeps_user_modified_file() {
         let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let recs = planter::plant(f.path(), Lang::Fr, d.path(), false).unwrap();
-        TrapStore { traps: recs.clone(), removed: vec![] }.save(d.path()).unwrap();
+        TrapStore {
+            traps: recs.clone(),
+            removed: vec![],
+        }
+        .save(d.path())
+        .unwrap();
         fs::write(&recs[0].path, b"my own notes").unwrap();
         let rep = cleanup(d.path());
         assert_eq!(rep.kept, 1);

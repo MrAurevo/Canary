@@ -29,7 +29,13 @@ pub type Pending = Arc<Mutex<Option<PendingAlert>>>;
 /// A new incident while an alert is open joins it (more traps), instead of a 2nd window.
 pub fn merge(pending: &mut Option<PendingAlert>, inc: Incident) {
     match pending {
-        None => *pending = Some(PendingAlert { shown_id: inc.id, incident: inc, extra_ids: vec![] }),
+        None => {
+            *pending = Some(PendingAlert {
+                shown_id: inc.id,
+                incident: inc,
+                extra_ids: vec![],
+            })
+        }
         Some(p) => {
             p.extra_ids.push(inc.id);
             for h in inc.hits {
@@ -72,7 +78,12 @@ pub fn show(app: &AppHandle) {
     if let Ok(Some(m)) = app.primary_monitor() {
         let s = m.scale_factor();
         let wa = m.work_area();
-        let work = (wa.position.x as f64 / s, wa.position.y as f64 / s, wa.size.width as f64 / s, wa.size.height as f64 / s);
+        let work = (
+            wa.position.x as f64 / s,
+            wa.position.y as f64 / s,
+            wa.size.width as f64 / s,
+            wa.size.height as f64 / s,
+        );
         (x, y) = alert_position(work, (ALERT_W, ALERT_H));
     }
     let _ = WebviewWindowBuilder::new(app, ALERT_LABEL, WebviewUrl::App("alert.html".into()))
@@ -99,10 +110,25 @@ mod tests {
         Incident {
             id,
             ts: 0,
-            hits: vec![TrapHit { trap_id: trap.into(), path: PathBuf::from(trap), change: Change::Modified }],
+            hits: vec![TrapHit {
+                trap_id: trap.into(),
+                path: PathBuf::from(trap),
+                change: Change::Modified,
+            }],
             ranking: Ranking {
-                verdict: if top.is_some() { Verdict::Process } else { Verdict::Unknown },
-                top: top.map(|n| Suspect { pid: 1, name: n.into(), exe: None, publisher: None, start_time: 1, written_delta: 1 }),
+                verdict: if top.is_some() {
+                    Verdict::Process
+                } else {
+                    Verdict::Unknown
+                },
+                top: top.map(|n| Suspect {
+                    pid: 1,
+                    name: n.into(),
+                    exe: None,
+                    publisher: None,
+                    start_time: 1,
+                    written_delta: 1,
+                }),
                 others: vec![],
             },
             while_closed: false,
@@ -135,7 +161,13 @@ mod tests {
 
     #[test]
     fn alert_position_bottom_right() {
-        assert_eq!(alert_position((0.0, 0.0, 1920.0, 1040.0), (440.0, 330.0)), (1464.0, 694.0));
-        assert_eq!(alert_position((-1920.0, 0.0, 1920.0, 1080.0), (100.0, 100.0)), (-116.0, 964.0));
+        assert_eq!(
+            alert_position((0.0, 0.0, 1920.0, 1040.0), (440.0, 330.0)),
+            (1464.0, 694.0)
+        );
+        assert_eq!(
+            alert_position((-1920.0, 0.0, 1920.0, 1080.0), (100.0, 100.0)),
+            (-116.0, 964.0)
+        );
     }
 }

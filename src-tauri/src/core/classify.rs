@@ -36,7 +36,13 @@ pub fn classify(rec: &TrapRecord, renamed_to: Option<PathBuf>) -> Option<Change>
     }
     for attempt in 0..3 {
         match hash_file(&rec.path) {
-            Ok((h, _)) => return if h == rec.sha256 { None } else { Some(Change::Modified) },
+            Ok((h, _)) => {
+                return if h == rec.sha256 {
+                    None
+                } else {
+                    Some(Change::Modified)
+                }
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Change::Deleted),
             Err(_) if attempt < 2 => std::thread::sleep(Duration::from_millis(100)),
             Err(_) => {}
@@ -49,7 +55,10 @@ pub fn classify(rec: &TrapRecord, renamed_to: Option<PathBuf>) -> Option<Change>
 /// The trap at exactly this path (case-insensitive), if any.
 pub fn is_trap_path<'a>(store: &'a TrapStore, p: &Path) -> Option<&'a TrapRecord> {
     let want = p.to_string_lossy().to_lowercase();
-    store.traps.iter().find(|t| t.path.to_string_lossy().to_lowercase() == want)
+    store
+        .traps
+        .iter()
+        .find(|t| t.path.to_string_lossy().to_lowercase() == want)
 }
 
 pub const GROUP_WINDOW: Duration = Duration::from_secs(3);
@@ -103,11 +112,22 @@ mod tests {
         let f = tempfile::tempdir().unwrap();
         let d = tempfile::tempdir().unwrap();
         let traps = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
-        (f, d, TrapStore { traps, ..Default::default() })
+        (
+            f,
+            d,
+            TrapStore {
+                traps,
+                ..Default::default()
+            },
+        )
     }
 
     fn hit(id: &str, change: Change) -> TrapHit {
-        TrapHit { trap_id: id.into(), path: PathBuf::from(id), change }
+        TrapHit {
+            trap_id: id.into(),
+            path: PathBuf::from(id),
+            change,
+        }
     }
 
     #[test]
@@ -119,8 +139,12 @@ mod tests {
     #[test]
     fn classify_touch_only_is_none() {
         let (_f, _d, s) = setup();
-        let file = fs::OpenOptions::new().write(true).open(&s.traps[0].path).unwrap();
-        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(3600)).unwrap();
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .open(&s.traps[0].path)
+            .unwrap();
+        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(3600))
+            .unwrap();
         drop(file);
         assert_eq!(classify(&s.traps[0], None), None);
     }
@@ -144,7 +168,10 @@ mod tests {
         let (f, _d, s) = setup();
         let to = f.path().join("x.locked");
         fs::rename(&s.traps[0].path, &to).unwrap();
-        assert_eq!(classify(&s.traps[0], Some(to.clone())), Some(Change::Renamed { to: Some(to) }));
+        assert_eq!(
+            classify(&s.traps[0], Some(to.clone())),
+            Some(Change::Renamed { to: Some(to) })
+        );
     }
 
     #[test]
@@ -176,7 +203,10 @@ mod tests {
         assert_eq!(g.take_ready(t0 + GROUP_WINDOW).unwrap().len(), 1);
         g.push(hit("b", Change::Modified), t0 + Duration::from_secs(4));
         assert!(g.take_ready(t0 + Duration::from_secs(5)).is_none());
-        assert_eq!(g.take_ready(t0 + Duration::from_secs(7)).unwrap()[0].trap_id, "b");
+        assert_eq!(
+            g.take_ready(t0 + Duration::from_secs(7)).unwrap()[0].trap_id,
+            "b"
+        );
     }
 
     #[test]

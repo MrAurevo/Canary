@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New app icon, also shown in the side bar; the notification-area icon turns into a solid red bird during an alert.
+- The title bar shows the app name and its version.
+- The update check also accepts release pages of the MrAurevo organisation, where the project may move.
+
 ## 0.1.0
 
 First version.

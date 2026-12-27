@@ -1,8 +1,14 @@
 # Canary
 
-Bait files that catch ransomware early
+Bait files that catch ransomware early.
 
-Local Windows app by [Mr-Aurevo-X](https://github.com/Mr-Aurevo-X): free, no account, no telemetry.
+[![Latest release](https://img.shields.io/github/v/release/Mr-Aurevo-X/Canary?style=flat-square&label=&color=e53935)](https://github.com/Mr-Aurevo-X/Canary/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
+![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational?style=flat-square)
+
+![Canary, Status tab in English](docs/screenshots/status.jpg)
+
+Local Windows app by Mr-Aurevo: free, no account, no telemetry.
 The only network call is an optional read-only check of the latest GitHub release (can be turned off in About).
 
 ## What it does
@@ -30,11 +36,23 @@ Canary does not replace an antivirus or a backup: it warns you early, to limit t
 
 ## Download
 
-Installer: [Releases](https://github.com/Mr-Aurevo-X/Canary/releases) (`Canary_<version>_x64-setup.exe`, NSIS installer).
+Installer: [Releases](https://github.com/Mr-Aurevo-X/Canary/releases/latest) (`Canary_<version>_x64-setup.exe`). It installs for the
+current user, without administrator rights. To update, run the newer installer.
+
+The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher: check the
+file against `SHA256SUMS.txt`, published with the release, then choose "More info" › "Run anyway". Or
+build Canary from source.
+
+Requirements: Windows 10 or 11, 64-bit.
 
 ## Build
 
 `Build.cmd` (needs Node.js and the Rust toolchain). Tests: `cargo test --manifest-path src-tauri/Cargo.toml` and `npm test`.
+
+## Security and contributions
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Bugs and ideas are welcome as issues;
+pull requests are not accepted (see [CONTRIBUTING.md](CONTRIBUTING.md)). Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## License
 

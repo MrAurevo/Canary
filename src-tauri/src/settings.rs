@@ -23,21 +23,31 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { folders: default_folders(), sound: true, hidden: false, autostart: true }
+        Settings {
+            folders: default_folders(),
+            sound: true,
+            hidden: false,
+            autostart: true,
+        }
     }
 }
 
 /// Documents, Desktop, Pictures, Downloads (known folders, so OneDrive redirection is followed).
 pub fn default_folders() -> Vec<PathBuf> {
-    [dirs::document_dir(), dirs::desktop_dir(), dirs::picture_dir(), dirs::download_dir()]
-        .into_iter()
-        .flatten()
-        .fold(Vec::new(), |mut v, p| {
-            if !v.contains(&p) {
-                v.push(p);
-            }
-            v
-        })
+    [
+        dirs::document_dir(),
+        dirs::desktop_dir(),
+        dirs::picture_dir(),
+        dirs::download_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(Vec::new(), |mut v, p| {
+        if !v.contains(&p) {
+            v.push(p);
+        }
+        v
+    })
 }
 
 /// `%LOCALAPPDATA%\Canary` (or `CANARY_DATA_DIR`, for tests: a run that never touches the real data).
@@ -45,7 +55,9 @@ pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("CANARY_DATA_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(d);
     }
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Canary")
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Canary")
 }
 
 impl Settings {
