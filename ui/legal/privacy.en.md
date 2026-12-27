@@ -4,7 +4,7 @@ Publisher: Mr-Aurevo · Product: Canary
 No account, no analytics, no telemetry, no crash reporting, no Mr-Aurevo server. Mr-Aurevo receives nothing from the app. What it keeps stays on your PC.
 
 1. Network
-Only if "Check for new versions on GitHub" is on (About): a moment after start-up, GET https://api.github.com/repos/Mr-Aurevo-X/Canary/releases/latest. GitHub (Microsoft) receives your IP address and the usual browser engine headers (user agent, language). Nothing is downloaded.
+Only if "Check for new versions on GitHub" is on (About): a moment after start-up, GET https://api.github.com/repos/MrAurevo/Canary/releases/latest. GitHub (Microsoft) receives your IP address and the usual browser engine headers (user agent, language). Nothing is downloaded.
 Links you click (GitHub, Discord) open in your browser, under those sites' policies. Crypto tips open nothing: the address you choose is copied to the clipboard.
 
 2. Stored on your PC
@@ -15,4 +15,4 @@ Links you click (GitHub, Discord) open in your browser, under those sites' polic
 Uninstall the app, then delete user-settings.json if you no longer use other Mr-Aurevo apps.
 
 4. Contact
-https://github.com/Mr-Aurevo-X/Canary/issues (public); security problems: SECURITY.md (private).
+https://github.com/MrAurevo/Canary/issues (public); security problems: SECURITY.md (private).

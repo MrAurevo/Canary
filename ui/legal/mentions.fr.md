@@ -5,7 +5,7 @@ Copyright (C) 2026 Mr-Aurevo
 
 Canary est un logiciel libre sous licence publique générale GNU, version 3 ou toute version ultérieure (GPL-3.0-or-later). Vous pouvez l’utiliser, l’étudier, le modifier et le partager selon cette licence.
 
-Code source : https://github.com/Mr-Aurevo-X/Canary
+Code source : https://github.com/MrAurevo/Canary
 Versions officielles : les Releases GitHub de ce dépôt (hébergées par GitHub, Microsoft).
 
 Fourni en l’état, sans garantie. Pas de mise à jour automatique ni d’engagement de versions futures.

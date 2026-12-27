@@ -11,13 +11,13 @@ Outbound network, only when it happens:
 - support links (Discord) and the crypto tips window, only when you click them;
 - actions you start yourself in the app.
 
-Official builds: only the Releases of <https://github.com/Mr-Aurevo-X/Canary>. Modified copies distributed by
+Official builds: only the Releases of <https://github.com/MrAurevo/Canary>. Modified copies distributed by
 others are not covered.
 
 ## Reporting
 
 Please report security problems **privately** with a GitHub Security Advisory:
-<https://github.com/Mr-Aurevo-X/Canary/security/advisories/new>
+<https://github.com/MrAurevo/Canary/security/advisories/new>
 
 Do not open a public issue with exploit details. This is a one-person project: expect a first answer
 within a few weeks.

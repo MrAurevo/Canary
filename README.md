@@ -2,7 +2,7 @@
 
 Bait files that catch ransomware early.
 
-[![Latest release](https://img.shields.io/github/v/release/Mr-Aurevo-X/Canary?style=flat-square&label=&color=e53935)](https://github.com/Mr-Aurevo-X/Canary/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/MrAurevo/Canary?style=flat-square&label=&color=e53935)](https://github.com/MrAurevo/Canary/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
 ![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational?style=flat-square)
 
@@ -36,7 +36,7 @@ Canary does not replace an antivirus or a backup: it warns you early, to limit t
 
 ## Download
 
-Installer: [Releases](https://github.com/Mr-Aurevo-X/Canary/releases/latest) (`Canary_<version>_x64-setup.exe`). It installs for the
+Installer: [Releases](https://github.com/MrAurevo/Canary/releases/latest) (`Canary_<version>_x64-setup.exe`). It installs for the
 current user, without administrator rights. To update, run the newer installer.
 
 The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher: check the

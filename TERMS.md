@@ -12,7 +12,7 @@ any later version (`GPL-3.0-or-later`, file `LICENSE`). You may use it for any p
 change it, and share it, changed or not, under the conditions of that license. Nothing in these
 terms limits those rights.
 
-Source code: <https://github.com/Mr-Aurevo-X/Canary>.
+Source code: <https://github.com/MrAurevo/Canary>.
 Official builds: the GitHub Releases of that repository.
 
 The names "Mr-Aurevo-X" and "Canary" and the app icons are covered by `TRADEMARK.md`.

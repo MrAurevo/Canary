@@ -4,7 +4,7 @@ Confidentialité — Canary
 Pas de compte, pas de statistiques, pas de télémétrie, pas de rapport de plantage, pas de serveur Mr-Aurevo. Mr-Aurevo ne reçoit rien de l’application. Ce qu’elle garde reste sur votre PC.
 
 1. Réseau
-Seulement si « Vérifier les nouvelles versions sur GitHub » est activé (À propos) : peu après le démarrage, GET https://api.github.com/repos/Mr-Aurevo-X/Canary/releases/latest. GitHub (Microsoft) reçoit votre adresse IP et les en-têtes habituels du moteur de navigation (user agent, langue). Rien n’est téléchargé.
+Seulement si « Vérifier les nouvelles versions sur GitHub » est activé (À propos) : peu après le démarrage, GET https://api.github.com/repos/MrAurevo/Canary/releases/latest. GitHub (Microsoft) reçoit votre adresse IP et les en-têtes habituels du moteur de navigation (user agent, langue). Rien n’est téléchargé.
 Les liens cliqués (GitHub, Discord) s’ouvrent dans votre navigateur et relèvent de la politique de ces sites. « Dons crypto » n’ouvre rien : l’adresse choisie est copiée dans le presse-papiers.
 
 2. Enregistré sur votre PC
@@ -15,4 +15,4 @@ Les liens cliqués (GitHub, Discord) s’ouvrent dans votre navigateur et relèv
 Désinstallez l’application, puis supprimez user-settings.json si vous n’utilisez plus d’autre app Mr-Aurevo.
 
 4. Contact
-https://github.com/Mr-Aurevo-X/Canary/issues (public) ; failles de sécurité : SECURITY.md (privé).
+https://github.com/MrAurevo/Canary/issues (public) ; failles de sécurité : SECURITY.md (privé).

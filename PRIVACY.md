@@ -11,7 +11,7 @@ no server and receives nothing from the app. What it keeps stays on your PC.
 
 | When | Request | Who receives it | What is sent |
 |---|---|---|---|
-| A moment after start-up, **only if** "Check for new versions on GitHub" is on in **About** | `GET https://api.github.com/repos/Mr-Aurevo-X/Canary/releases/latest` | GitHub (Microsoft) | Your IP address and the usual headers of the browser engine (user agent, language). Nothing is downloaded. |
+| A moment after start-up, **only if** "Check for new versions on GitHub" is on in **About** | `GET https://api.github.com/repos/MrAurevo/Canary/releases/latest` | GitHub (Microsoft) | Your IP address and the usual headers of the browser engine (user agent, language). Nothing is downloaded. |
 
 Turn the check off in **About**: the app then makes no network request on its own for updates.
 
@@ -36,5 +36,5 @@ Links you click open in your default browser and are then governed by those site
 
 ## 4. Contact
 
-<https://github.com/Mr-Aurevo-X/Canary/issues> (public) or, for security problems,
+<https://github.com/MrAurevo/Canary/issues> (public) or, for security problems,
 [SECURITY.md](SECURITY.md) (private).

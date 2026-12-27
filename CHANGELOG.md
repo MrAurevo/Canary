@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
-- New app icon, also shown in the side bar; the notification-area icon turns into a solid red bird during an alert.
-- The title bar shows the app name and its version.
-- The update check also accepts release pages of the MrAurevo organisation, where the project may move.
+First public version.
+
+- Canary places a few bait files in Documents, Desktop, Pictures and Downloads, and warns you as soon as one is changed, renamed or deleted: the sign of ransomware at work.
+- The alert names the suspect program and offers Block or Pass.
+- French and English interface, no administrator rights, no account, no telemetry.
+- New app icon; the notification-area icon turns into a solid red bird during an alert.
+- The title bar shows the app name and version.
+
+Canary does not replace an antivirus or a backup.
+
+Windows builds are not code-signed; SmartScreen may warn. Each asset is listed with its SHA-256 in `SHA256SUMS.txt`.
 
 ## 0.1.0
 

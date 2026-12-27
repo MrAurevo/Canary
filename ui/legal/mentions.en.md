@@ -5,7 +5,7 @@ Copyright (C) 2026 Mr-Aurevo
 
 Canary is free software under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). You may use, study, change and share it under that license.
 
-Source code: https://github.com/Mr-Aurevo-X/Canary
+Source code: https://github.com/MrAurevo/Canary
 Official builds: the GitHub Releases of that repository (hosted by GitHub, Microsoft).
 
 Provided as is, without warranty. No automatic updates and no commitment to future versions.

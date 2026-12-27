@@ -27,14 +27,14 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 const APP_NAME: &str = "Canary";
-const RELEASE_REPO: &str = "Mr-Aurevo-X/Canary";
+const RELEASE_REPO: &str = "MrAurevo/Canary";
 /// Origin of this build, shown in the About box. Forks should change it (TRADEMARK.md).
-const BUILD_ORIGIN: &str = "mr-aurevo-x/canary";
-const API_LATEST: &str = "https://api.github.com/repos/Mr-Aurevo-X/Canary/releases/latest";
+const BUILD_ORIGIN: &str = "mraurevo/canary";
+const API_LATEST: &str = "https://api.github.com/repos/MrAurevo/Canary/releases/latest";
 const USER_AGENT: &str = concat!(
     "Canary-Updater/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Mr-Aurevo-X/Canary)"
+    " (+https://github.com/MrAurevo/Canary)"
 );
 /// Réglages propres à l'app (skipVersion).
 const APP_SETTINGS_NAME: &str = "canary-settings.json";

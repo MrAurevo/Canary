@@ -1,7 +1,7 @@
 Licenses / notices — Canary
 
 Canary: GPL-3.0-or-later (file LICENSE, full text of the GNU GPL v3). Copyright (C) 2026 Mr-Aurevo.
-Source code: https://github.com/Mr-Aurevo-X/Canary
+Source code: https://github.com/MrAurevo/Canary
 Names and icons: TRADEMARK.md.
 
 Provided as is, without any warranty, to the extent permitted by law (sections 15 and 16 of the GPL).

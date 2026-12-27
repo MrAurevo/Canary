@@ -5,7 +5,7 @@ Ces conditions décrivent la façon dont Canary est fourni. Elles ne restreignen
 
 1. Licence
 Canary est un logiciel libre sous licence publique générale GNU, version 3 ou (à votre choix) toute version ultérieure (GPL-3.0-or-later, fichier LICENSE). Vous pouvez l’utiliser pour tout usage, l’étudier, le modifier et le partager, modifié ou non, aux conditions de cette licence.
-Code source : https://github.com/Mr-Aurevo-X/Canary
+Code source : https://github.com/MrAurevo/Canary
 Versions officielles : les Releases GitHub de ce dépôt.
 Noms et icônes : TRADEMARK.md.
 
