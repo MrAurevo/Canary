@@ -39,9 +39,8 @@ Canary does not replace an antivirus or a backup: it warns you early, to limit t
 Installer: [Releases](https://github.com/MrAurevo/Canary/releases/latest) (`Canary_<version>_x64-setup.exe`). It installs for the
 current user, without administrator rights. To update, run the newer installer.
 
-The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher: check the
-file against `SHA256SUMS.txt`, published with the release, then choose "More info" › "Run anyway". Or
-build Canary from source.
+> [!NOTE]
+> **SmartScreen or antivirus warning?** The app is not code-signed, so Windows SmartScreen may warn about an unknown publisher, and an antivirus may flag it by mistake (false positive). Check that the file comes from the [releases](https://github.com/MrAurevo/Canary/releases) and that its SHA-256 matches the one published there, then choose "More info" › "Run anyway". If it does not match, do not run it. Never turn off your antivirus for it: when in doubt, build it from source.
 
 Requirements: Windows 10 or 11, 64-bit.
 
@@ -53,6 +52,13 @@ Requirements: Windows 10 or 11, 64-bit.
 
 Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Bugs and ideas are welcome as issues;
 pull requests are not accepted (see [CONTRIBUTING.md](CONTRIBUTING.md)). Privacy: [PRIVACY.md](PRIVACY.md).
+
+## Disclaimer
+
+> [!IMPORTANT]
+> **Provided as is, without warranty of any kind.** You use it at your own risk. To the extent permitted by law, the author is not liable for any damage or loss of data.
+>
+> **The only official downloads are the [releases of this repository](https://github.com/MrAurevo/Canary/releases).** The author is not responsible for copies, modified versions or downloads offered anywhere else.
 
 ## License
 
