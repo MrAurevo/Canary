@@ -1,5 +1,5 @@
 Terms of use — Canary
-Publisher: Mr-Aurevo-X · Product: Canary
+Publisher: Mr-Aurevo · Product: Canary
 
 These terms describe how Canary is provided. They do not restrict the rights the license gives you.
 
@@ -10,7 +10,7 @@ Official builds: the GitHub Releases of that repository.
 Names and icons: TRADEMARK.md.
 
 2. No warranty
-Canary is provided as is, without warranty of any kind, to the extent permitted by applicable law (sections 15 and 16 of the GPL). Mr-Aurevo-X is not responsible for modified versions distributed by others.
+Canary is provided as is, without warranty of any kind, to the extent permitted by applicable law (sections 15 and 16 of the GPL). Mr-Aurevo is not responsible for modified versions distributed by others.
 
 3. Your responsibility
 When the app offers an action that changes your system or deletes data, it asks you to confirm it; the choice is yours. Take a backup or a restore point before sensitive operations.

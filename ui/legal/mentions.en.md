@@ -1,7 +1,7 @@
 Legal notice — Canary
 Product: Canary
-Publisher: Mr-Aurevo-X
-Copyright (C) 2026 Mr-Aurevo-X
+Publisher: Mr-Aurevo
+Copyright (C) 2026 Mr-Aurevo
 
 Canary is free software under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). You may use, study, change and share it under that license.
 
@@ -12,4 +12,4 @@ Provided as is, without warranty. No automatic updates and no commitment to futu
 
 Optional support: Discord (opens in your browser) · crypto tips (address copied locally). Donations are voluntary, are not a license fee and buy no support, update or right.
 
-The names "Mr-Aurevo-X" and "Canary" and the app icons: see TRADEMARK.md.
+The names "Mr-Aurevo" and "Canary" and the app icons: see TRADEMARK.md.

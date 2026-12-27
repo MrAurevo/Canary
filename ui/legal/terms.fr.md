@@ -1,5 +1,5 @@
 Conditions d’utilisation — Canary
-Éditeur : Mr-Aurevo-X · Produit : Canary
+Éditeur : Mr-Aurevo · Produit : Canary
 
 Ces conditions décrivent la façon dont Canary est fourni. Elles ne restreignent pas les droits que la licence vous donne.
 
@@ -10,7 +10,7 @@ Versions officielles : les Releases GitHub de ce dépôt.
 Noms et icônes : TRADEMARK.md.
 
 2. Aucune garantie
-Canary est fourni en l’état, sans aucune garantie, dans la mesure permise par la loi (articles 15 et 16 de la GPL). Mr-Aurevo-X n’est pas responsable des versions modifiées distribuées par d’autres.
+Canary est fourni en l’état, sans aucune garantie, dans la mesure permise par la loi (articles 15 et 16 de la GPL). Mr-Aurevo n’est pas responsable des versions modifiées distribuées par d’autres.
 
 3. Votre responsabilité
 Quand l’application propose une action qui modifie votre système ou supprime des données, elle vous demande de la confirmer ; ce choix vous appartient. Faites une sauvegarde ou un point de restauration avant les opérations sensibles.

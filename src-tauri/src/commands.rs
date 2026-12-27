@@ -54,7 +54,7 @@ pub fn open_main(app: &AppHandle) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Canary — Mr-Aurevo-X")
+        .title("Canary — Mr-Aurevo")
         .inner_size(1180.0, 780.0)
         .min_inner_size(960.0, 640.0)
         .center()
