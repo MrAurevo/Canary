@@ -19,18 +19,23 @@ lease contract. You have no reason to open them; ransomware does not know that.
 
 As soon as a bait file is changed, renamed or deleted, Canary:
 
-- shows an alert in the corner of the screen, with the program that was writing the most at that moment;
+- shows an alert in the corner of the screen, with the likely suspect: the program that was writing
+  the most at that moment. It is a guess, not proof, so the alert also names the other programs that
+  were writing;
 - offers two buttons: **Block** (stops that program and puts the bait files back) or **Pass**
-  (puts the bait files back without stopping anything);
+  (puts the bait files back without stopping anything). The changed file is kept next to the bait
+  file, under another name;
 - writes the event to its local journal.
 
 Canary also checks the bait files at startup and every 10 minutes, so a change made while it was
 closed is still reported.
 
 It lives in the notification area, needs no administrator rights and starts with Windows (can be
-turned off). By default it watches Documents, Desktop, Pictures and Downloads. Changes made by
-OneDrive, Dropbox or Google Drive alone are accepted silently. Uninstalling removes the bait files,
-except any you edited yourself.
+turned off). By default it watches Documents, Desktop, Pictures and Downloads. The names of the bait
+files differ from one PC to another, so that ransomware cannot skip a known list. When only
+OneDrive, Dropbox or Google Drive was writing, a change limited to the metadata of a bait document is
+accepted silently; anything else raises the alert. Uninstalling removes the bait files, except any
+you edited yourself.
 
 Canary does not replace an antivirus or a backup: it warns you early, to limit the damage.
 

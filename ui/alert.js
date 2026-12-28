@@ -22,6 +22,7 @@
   const base = (p) => String(p || "").split(/[\\/]/).filter(Boolean).pop() || String(p || "");
   const CHANGE_KEY = { modified: "chModified", renamed: "chRenamed", deleted: "chDeleted" };
   const RESULT_KEY = { ok: "alResOk", denied: "alResDenied", gone: "alResGone", notallowed: "alResNotAllowed" };
+  const ELEVATED_KEY = { ok: "alResOk", gone: "alResGone", notallowed: "alResNotAllowed", cancelled: "alElevateCancelled", failed: "alElevateFailed" };
 
   function applyStatic() {
     document.documentElement.lang = lang;
@@ -59,11 +60,22 @@
       setWho(top.name, top.publisher ? fmt("alBy", { publisher: top.publisher }) : t("alNoPublisher"));
       $("alExe").textContent = top.exe || "";
       $("alExe").title = top.exe || "";
+    } else if (r.verdict === "synconly") {
+      setWho(t("whoSync"), t("alSyncNote"));
+      $("alExe").textContent = "";
     } else {
       setWho(inc.while_closed ? t("alWhileClosed") : t("whoUnknown"), "");
       $("alExe").textContent = "";
     }
     $("btnBlock").disabled = !top;
+    // The biggest writer is a guess: say so, and name the other programs that were writing.
+    // Also when Explorer wrote the most: a big copy must not hide a smaller, real attack.
+    const others = (r.others || []).map((x) => x.name);
+    const guess = [];
+    if (top) guess.push(t("alGuess"));
+    if (others.length) guess.push(fmt("alOthers", { names: others.join(", ") }));
+    $("alGuess").hidden = !guess.length;
+    $("alGuess").textContent = guess.join(" ");
     const list = $("alTraps");
     list.replaceChildren();
     const hits = inc.hits || [];
@@ -87,6 +99,7 @@
     if (action !== "block" || !result) return api.window_hide();
     $("alActions").hidden = true;
     $("alHint").hidden = true;
+    $("alGuess").hidden = true;
     $("alResult").hidden = false;
     $("alResult").textContent = t(RESULT_KEY[result] || "alResOk");
     $("alAfter").hidden = false;
@@ -97,9 +110,12 @@
   $("btnPass").addEventListener("click", () => decide("pass"));
   $("btnClose").addEventListener("click", () => api && api.window_hide());
   $("btnElevate").addEventListener("click", async () => {
+    $("btnElevate").disabled = true;
     const res = await api.canary_elevate_kill();
-    $("alResult").textContent = res && res.ok ? t("alElevated") : t("alElevateCancelled");
-    if (res && res.ok) $("btnElevate").hidden = true;
+    const result = (res && res.ok && res.result) || "failed";
+    $("btnElevate").disabled = false;
+    $("alResult").textContent = t(ELEVATED_KEY[result] || "alElevateFailed");
+    $("btnElevate").hidden = result !== "cancelled" && result !== "failed";
   });
 
   async function boot() {

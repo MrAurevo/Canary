@@ -60,6 +60,37 @@ pub fn data_dir() -> PathBuf {
         .join("Canary")
 }
 
+/// What makes the trap names of this PC its own: Windows' machine id. Only hashed, never
+/// shown, stored or sent.
+pub fn machine_seed() -> String {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::w;
+        use windows_sys::Win32::System::Registry::{
+            RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+        };
+        let mut buf = [0u16; 128];
+        let mut len = std::mem::size_of_val(&buf) as u32;
+        let r = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SOFTWARE\\Microsoft\\Cryptography"),
+            w!("MachineGuid"),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+        );
+        if r == 0 {
+            let s = String::from_utf16_lossy(&buf[..len as usize / 2]);
+            let s = s.trim_end_matches('\0');
+            if !s.is_empty() {
+                return s.to_string();
+            }
+        }
+    }
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
 impl Settings {
     pub fn load(dir: &Path) -> Settings {
         load_json_or_default(&dir.join(SETTINGS_FILE))
@@ -79,6 +110,12 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.folders.len(), 4, "{:?}", s.folders);
         assert!(s.autostart && s.sound && !s.hidden);
+    }
+
+    #[test]
+    fn machine_seed_is_stable() {
+        assert!(!machine_seed().is_empty());
+        assert_eq!(machine_seed(), machine_seed());
     }
 
     #[test]

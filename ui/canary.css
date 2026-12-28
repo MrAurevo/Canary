@@ -19,7 +19,7 @@
 .cy-state h3 { margin: 0 0 6px; font-size: 1.2rem; }
 .cy-state p { margin: 0 0 4px; }
 .cy-dot { width: 18px; height: 18px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 14px #22c55e; }
-.cy-paused .cy-dot { background: #f59e0b; box-shadow: 0 0 14px #f59e0b; }
+.cy-paused .cy-dot, .cy-warn .cy-dot { background: #f59e0b; box-shadow: 0 0 14px #f59e0b; }
 .cy-alert .cy-dot { background: #ef4444; box-shadow: 0 0 18px #ef4444; animation: cy-pulse 1s infinite alternate; }
 .cy-alert { border-color: rgba(239, 68, 68, 0.6); }
 @keyframes cy-pulse { from { opacity: 1; } to { opacity: 0.45; } }
@@ -44,7 +44,7 @@
 
 .cy-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 .cy-f-ok, .cy-t-intact { color: #22c55e; }
-.cy-f-blocked, .cy-t-modified { color: #f59e0b; }
+.cy-f-partial, .cy-f-blocked, .cy-t-modified { color: #f59e0b; }
 .cy-f-unavailable, .cy-t-missing { color: #ef4444; }
 
 .cy-journal { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

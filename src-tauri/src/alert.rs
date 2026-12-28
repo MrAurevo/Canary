@@ -12,7 +12,7 @@ use crate::core::journal::Incident;
 
 pub const ALERT_LABEL: &str = "alert";
 pub const ALERT_W: f64 = 440.0;
-pub const ALERT_H: f64 = 330.0;
+pub const ALERT_H: f64 = 390.0;
 const MARGIN: f64 = 16.0;
 
 /// The alert on screen: the first incident, plus the ids of incidents merged into it.

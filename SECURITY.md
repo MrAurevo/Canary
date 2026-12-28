@@ -27,4 +27,6 @@ within a few weeks.
 - Release and support links are checked against a fixed list of hosts; the app never downloads or
   installs anything.
 - The donation window copies addresses only from the list built into the app.
+- Canary never runs itself as administrator. "Stop as administrator" starts `taskkill.exe` from the
+  Windows system folder, after checking that the process is still the one that was seen writing.
 - The interface is loaded from the app itself, with a Content Security Policy that blocks remote scripts.

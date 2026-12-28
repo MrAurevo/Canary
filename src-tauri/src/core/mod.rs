@@ -10,3 +10,4 @@ pub mod kill;
 pub mod planter;
 pub mod store;
 pub mod suspect;
+pub mod trust;

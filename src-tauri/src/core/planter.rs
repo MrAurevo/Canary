@@ -8,7 +8,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::bait::{bait_set, render, Lang};
+use super::bait::{
+    bait_name, known_names, render, same_document, BaitKind, Lang, BAIT_KINDS, NAME_VARIANTS,
+};
 use super::store::{hash_file, sha256_hex, trap_id, TrapRecord};
 
 #[derive(Debug)]
@@ -101,31 +103,67 @@ pub fn is_hidden(path: &Path) -> bool {
     }
 }
 
-fn write_trap(path: &Path, bytes: &[u8], hidden: bool) -> Result<(), PlantError> {
-    if path.exists() {
+fn write_trap(path: &Path, bytes: &[u8], hidden: bool, new: bool) -> Result<(), PlantError> {
+    use std::io::Write;
+    if new {
+        // Fails if a file appeared there meanwhile: it is not ours to overwrite.
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| map_err(e, path))?;
+        if let Err(e) = f.write_all(bytes) {
+            // Full disk: leave no half-written file behind, nothing would ever remove it.
+            drop(f);
+            let _ = fs::remove_file(path);
+            return Err(map_err(e, path));
+        }
+    } else {
         let _ = set_hidden(path, false);
+        fs::write(path, bytes).map_err(|e| map_err(e, path))?;
     }
-    fs::write(path, bytes).map_err(|e| map_err(e, path))?;
+    // A visible trap still works: not a reason to fail.
     if hidden {
-        set_hidden(path, true).map_err(|e| map_err(e, path))?;
+        let _ = set_hidden(path, true);
     }
     Ok(())
+}
+
+/// Write the backup copy whole or not at all.
+fn write_backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)
+        .and_then(|()| fs::rename(&tmp, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })
 }
 
 fn write_one(
     folder: &Path,
     path: PathBuf,
-    kind: super::bait::BaitKind,
+    kind: BaitKind,
     lang: Lang,
     data_dir: &Path,
     hidden: bool,
+    new: bool,
 ) -> Result<TrapRecord, PlantError> {
     let bytes = render(kind, lang, seed_for(&path));
-    write_trap(&path, &bytes, hidden)?;
     let id = trap_id(&path);
     let bk = backup_path(data_dir, &id);
-    fs::create_dir_all(bk.parent().unwrap()).map_err(PlantError::Io)?;
-    fs::write(&bk, &bytes).map_err(PlantError::Io)?;
+    let old = fs::read(&bk).ok();
+    // The backup first: a trap on disk always has its copy.
+    write_backup(&bk, &bytes).map_err(PlantError::Io)?;
+    if let Err(e) = write_trap(&path, &bytes, hidden, new) {
+        let _ = match old {
+            Some(o) => write_backup(&bk, &o),
+            None => fs::remove_file(&bk),
+        };
+        return Err(e);
+    }
     Ok(TrapRecord {
         id,
         folder: folder.to_path_buf(),
@@ -137,39 +175,41 @@ fn write_one(
 }
 
 /// Write the 3 baits of `lang` in `folder`.
+#[cfg(test)]
 pub fn plant(
     folder: &Path,
     lang: Lang,
     data_dir: &Path,
     hidden: bool,
 ) -> Result<Vec<TrapRecord>, PlantError> {
-    match plant_some(folder, lang, data_dir, hidden, &|_| false) {
+    match plant_some(folder, lang, "test", data_dir, hidden, &|_| false) {
         (recs, None) => Ok(recs),
         (_, Some(e)) => Err(e),
     }
 }
 
-/// Write the baits of `lang` in `folder` except those `skip` rejects. Returns what was
+/// Write one bait of each kind in `folder` except the kinds `skip` rejects. Returns what was
 /// written even when one bait fails, so no written trap is ever forgotten.
 pub fn plant_some(
     folder: &Path,
     lang: Lang,
+    seed: &str,
     data_dir: &Path,
     hidden: bool,
-    skip: &dyn Fn(&Path) -> bool,
+    skip: &dyn Fn(BaitKind) -> bool,
 ) -> (Vec<TrapRecord>, Option<PlantError>) {
     if !folder.is_dir() {
         return (vec![], Some(PlantError::Unavailable(folder.to_path_buf())));
     }
     let mut out = vec![];
     let mut err = None;
-    for (name, kind) in bait_set(lang) {
-        let path = folder.join(name);
-        // A file already there that is not one of our traps is the user's: never overwrite it.
-        if skip(&path) || path.exists() {
-            continue;
-        }
-        match write_one(folder, path, kind, lang, data_dir, hidden) {
+    for kind in BAIT_KINDS.into_iter().filter(|k| !skip(*k)) {
+        // A file already there is the user's: never overwrite it, take another name.
+        let free = (0..NAME_VARIANTS)
+            .map(|n| folder.join(bait_name(kind, lang, seed, folder, n)))
+            .find(|p| !p.exists());
+        let Some(path) = free else { continue };
+        match write_one(folder, path, kind, lang, data_dir, hidden, true) {
             Ok(r) => out.push(r),
             Err(e) => err = Some(e),
         }
@@ -177,7 +217,56 @@ pub fn plant_some(
     (out, err)
 }
 
-/// Put a trap back with fresh content; returns the updated record.
+/// Records of the traps of `folder` found again from their backup copies.
+pub fn recover_all(folder: &Path, seed: &str, data_dir: &Path) -> Vec<TrapRecord> {
+    known_names(seed, folder)
+        .into_iter()
+        .filter_map(|(name, kind)| recover(folder, &name, kind, data_dir))
+        .collect()
+}
+
+/// Record of a trap whose backup copy is still there although `traps.json` was lost.
+fn recover(folder: &Path, name: &str, kind: BaitKind, data_dir: &Path) -> Option<TrapRecord> {
+    let path = folder.join(name);
+    let id = trap_id(&path);
+    let (sha256, size) = hash_file(&backup_path(data_dir, &id)).ok()?;
+    Some(TrapRecord {
+        id,
+        folder: folder.to_path_buf(),
+        path,
+        kind,
+        sha256,
+        size,
+    })
+}
+
+fn unchanged(rec: &TrapRecord) -> bool {
+    hash_file(&rec.path).is_ok_and(|(h, _)| h == rec.sha256)
+}
+
+/// Rename a changed trap to "<name> (modified N)" next to it, so what was in it is never lost.
+/// Nothing to do when the trap is missing or unchanged.
+fn keep_changed(rec: &TrapRecord, lang: Lang) -> Result<(), PlantError> {
+    if !rec.path.exists() || unchanged(rec) {
+        return Ok(());
+    }
+    let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, ext) = (part(rec.path.file_stem()), part(rec.path.extension()));
+    let word = match lang {
+        Lang::Fr => "modifié",
+        Lang::En => "modified",
+    };
+    let to = (1u32..)
+        .map(|n| rec.folder.join(format!("{stem} ({word} {n}).{ext}")))
+        .find(|p| !p.exists())
+        .expect("a free name");
+    fs::rename(&rec.path, &to).map_err(|e| map_err(e, &rec.path))?;
+    let _ = set_hidden(&to, false);
+    Ok(())
+}
+
+/// Put a trap back with fresh content; returns the updated record. A changed file is kept
+/// under another name first; if that fails, the trap is left as it is.
 pub fn restore(
     rec: &TrapRecord,
     data_dir: &Path,
@@ -187,6 +276,7 @@ pub fn restore(
     if !rec.folder.is_dir() {
         return Err(PlantError::Unavailable(rec.folder.clone()));
     }
+    keep_changed(rec, lang)?;
     write_one(
         &rec.folder,
         rec.path.clone(),
@@ -194,29 +284,39 @@ pub fn restore(
         lang,
         data_dir,
         hidden,
+        false,
     )
-}
-
-/// Accept the file on disk as the new reference (change came from a sync tool).
-pub fn accept_current(rec: &TrapRecord) -> io::Result<TrapRecord> {
-    let (sha256, size) = hash_file(&rec.path)?;
-    Ok(TrapRecord {
-        sha256,
-        size,
-        ..rec.clone()
+    .inspect_err(|_| {
+        // Whatever was there is safe under its other name: a different file here is our own
+        // half-written trap.
+        if rec.path.exists() && !unchanged(rec) {
+            let _ = fs::remove_file(&rec.path);
+        }
     })
 }
 
-/// Delete a trap and its backup copy. A missing file is not an error.
-pub fn remove(rec: &TrapRecord, data_dir: &Path) -> io::Result<()> {
-    for p in [rec.path.clone(), backup_path(data_dir, &rec.id)] {
-        match fs::remove_file(&p) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
+/// Accept the file on disk as the new reference, only if a sync tool wrote it back identical or
+/// changed nothing but the metadata of the document. `None` for any other change.
+pub fn accept_synced(rec: &TrapRecord, data_dir: &Path) -> Option<TrapRecord> {
+    if unchanged(rec) {
+        return Some(rec.clone());
     }
-    Ok(())
+    let backup = backup_path(data_dir, &rec.id);
+    let ours = fs::read(&backup).ok()?;
+    // A trap is a few KB: don't load a huge file.
+    if fs::metadata(&rec.path).ok()?.len() > 1 << 20 {
+        return None;
+    }
+    let theirs = fs::read(&rec.path).ok()?;
+    if !same_document(rec.kind, &ours, &theirs) {
+        return None;
+    }
+    write_backup(&backup, &theirs).ok()?;
+    Some(TrapRecord {
+        sha256: sha256_hex(&theirs),
+        size: theirs.len() as u64,
+        ..rec.clone()
+    })
 }
 
 /// Delete a trap only if it still holds the bait Canary wrote; a changed file is the
@@ -227,12 +327,7 @@ pub fn remove_if_unchanged(rec: &TrapRecord, data_dir: &Path) -> bool {
     if !rec.path.exists() {
         return true;
     }
-    if super::store::hash_file(&rec.path)
-        .ok()
-        .map(|(h, _)| h)
-        .as_deref()
-        != Some(rec.sha256.as_str())
-    {
+    if !unchanged(rec) {
         return false;
     }
     let _ = set_hidden(&rec.path, false);
@@ -241,6 +336,7 @@ pub fn remove_if_unchanged(rec: &TrapRecord, data_dir: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::bait::with_part;
     use super::*;
     use crate::core::bait::Lang;
 
@@ -250,15 +346,38 @@ mod tests {
 
     #[test]
     fn plant_never_overwrites_existing_file() {
-        let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let (name, _) = bait_set(Lang::Fr)[0];
-        std::fs::write(f.path().join(name), b"my real passwords").unwrap();
+        let (f, d) = dirs();
+        let name = bait_name(BaitKind::Txt, Lang::Fr, "test", f.path(), 0);
+        fs::write(f.path().join(&name), b"my real passwords").unwrap();
         let recs = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
         assert_eq!(
-            std::fs::read(f.path().join(name)).unwrap(),
+            fs::read(f.path().join(&name)).unwrap(),
             b"my real passwords"
         );
-        assert!(recs.iter().all(|r| r.path != f.path().join(name)));
+        assert!(recs.iter().all(|r| r.path != f.path().join(&name)));
+        assert_eq!(recs.len(), 3, "another name is used instead");
+    }
+
+    #[test]
+    fn restore_keeps_the_changed_file() {
+        let (f, d) = dirs();
+        let r = plant(f.path(), Lang::Fr, d.path(), true).unwrap().remove(0);
+        for (n, text) in [(1, "my notes"), (2, "more notes")] {
+            set_hidden(&r.path, false).unwrap();
+            fs::write(&r.path, text).unwrap();
+            restore(&r, d.path(), Lang::Fr, true).unwrap();
+            let stem = r.path.file_stem().unwrap().to_string_lossy();
+            let kept = f.path().join(format!("{stem} (modifié {n}).txt"));
+            assert_eq!(fs::read_to_string(&kept).unwrap(), text);
+            assert!(!is_hidden(&kept));
+        }
+        // An unchanged or missing trap leaves nothing behind.
+        let r = restore(&r, d.path(), Lang::Fr, false).unwrap();
+        let before = fs::read_dir(f.path()).unwrap().count();
+        let r = restore(&r, d.path(), Lang::Fr, false).unwrap();
+        fs::remove_file(&r.path).unwrap();
+        restore(&r, d.path(), Lang::Fr, false).unwrap();
+        assert_eq!(fs::read_dir(f.path()).unwrap().count(), before);
     }
 
     #[test]
@@ -294,18 +413,6 @@ mod tests {
         let n = restore(&r, d.path(), Lang::En, false).unwrap();
         assert_ne!(n.sha256, r.sha256);
         assert_eq!(hash_file(&n.path).unwrap().0, n.sha256);
-    }
-
-    #[test]
-    fn remove_deletes_file_and_backup() {
-        let (f, d) = dirs();
-        let r = plant(f.path(), Lang::Fr, d.path(), false)
-            .unwrap()
-            .remove(0);
-        remove(&r, d.path()).unwrap();
-        assert!(!r.path.exists());
-        assert!(!d.path().join("backup").join(&r.id).exists());
-        remove(&r, d.path()).unwrap();
     }
 
     #[test]
@@ -348,22 +455,64 @@ mod tests {
     #[test]
     fn plant_some_skips_and_keeps_partial() {
         let (f, d) = dirs();
-        let skip_txt = |p: &Path| p.extension().is_some_and(|e| e == "txt");
-        let (recs, err) = plant_some(f.path(), Lang::Fr, d.path(), false, &skip_txt);
+        let skip_txt = |k: BaitKind| k == BaitKind::Txt;
+        let (recs, err) = plant_some(f.path(), Lang::Fr, "test", d.path(), false, &skip_txt);
         assert!(err.is_none());
         assert_eq!(recs.len(), 2);
-        assert!(!f.path().join("!Mots de passe.txt").exists());
+        assert!(recs.iter().all(|r| r.kind != BaitKind::Txt));
     }
 
     #[test]
-    fn accept_current_rehashes() {
+    fn accept_synced_refuses_encrypted_content() {
+        let (f, d) = dirs();
+        for r in plant(f.path(), Lang::Fr, d.path(), false).unwrap() {
+            fs::write(&r.path, b"ENCRYPTED").unwrap();
+            assert!(accept_synced(&r, d.path()).is_none(), "{:?}", r.kind);
+        }
+    }
+
+    #[test]
+    fn accept_synced_takes_an_identical_or_retagged_file() {
+        let (f, d) = dirs();
+        for r in plant(f.path(), Lang::Fr, d.path(), false).unwrap() {
+            assert_eq!(accept_synced(&r, d.path()), Some(r.clone()));
+            if r.kind == BaitKind::Txt {
+                continue;
+            }
+            let tagged = with_part(&fs::read(&r.path).unwrap(), "docProps/custom.xml");
+            fs::write(&r.path, &tagged).unwrap();
+            let n = accept_synced(&r, d.path()).expect("metadata only");
+            assert_eq!(n.sha256, sha256_hex(&tagged));
+            assert!(unchanged(&n));
+        }
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_no_trap_behind() {
+        let (f, d) = dirs();
+        // A file where the backup folder should be: every backup write fails.
+        fs::write(d.path().join("backup"), b"x").unwrap();
+        let (recs, err) = plant_some(f.path(), Lang::Fr, "pc", d.path(), false, &|_| false);
+        assert!(recs.is_empty() && err.is_some());
+        assert_eq!(fs::read_dir(f.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_failed_restore_keeps_the_intact_trap_and_its_backup() {
         let (f, d) = dirs();
         let r = plant(f.path(), Lang::Fr, d.path(), false)
             .unwrap()
             .remove(0);
-        fs::write(&r.path, b"synced").unwrap();
-        let a = accept_current(&r).unwrap();
-        assert_eq!(a.sha256, sha256_hex(b"synced"));
-        assert_eq!(a.size, 6);
+        let lock = |on: bool| {
+            let mut p = fs::metadata(&r.path).unwrap().permissions();
+            p.set_readonly(on);
+            fs::set_permissions(&r.path, p).unwrap();
+        };
+        lock(true);
+        assert!(restore(&r, d.path(), Lang::Fr, false).is_err());
+        assert!(unchanged(&r));
+        let (h, _) = hash_file(&backup_path(d.path(), &r.id)).unwrap();
+        assert_eq!(h, r.sha256);
+        lock(false);
     }
 }

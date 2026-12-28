@@ -9,6 +9,7 @@ use std::path::Path;
 
 use crate::core::planter;
 use crate::core::store::{hash_file, TrapStore, TRAPS_FILE};
+use crate::settings::{machine_seed, Settings};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CleanupReport {
@@ -17,7 +18,16 @@ pub struct CleanupReport {
 }
 
 pub fn cleanup(data_dir: &Path) -> CleanupReport {
-    let store = TrapStore::load(data_dir);
+    let mut store = TrapStore::load(data_dir);
+    if store.traps.is_empty() && store.removed.is_empty() {
+        // The list was lost: find the traps again, or they would stay under unknown names.
+        let seed = machine_seed();
+        for f in Settings::load(data_dir).folders {
+            store
+                .traps
+                .extend(planter::recover_all(&f, &seed, data_dir));
+        }
+    }
     let mut rep = CleanupReport::default();
     for rec in &store.traps {
         let same = matches!(hash_file(&rec.path), Ok((h, _)) if h == rec.sha256);
@@ -104,5 +114,23 @@ mod tests {
         assert_eq!(rep.kept, 1);
         assert!(recs[0].path.exists());
         assert_eq!(rep.removed, recs.len() - 1);
+    }
+
+    #[test]
+    fn cleanup_finds_the_traps_of_a_lost_list() {
+        let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        Settings {
+            folders: vec![f.path().into()],
+            ..Settings::default()
+        }
+        .save(d.path())
+        .unwrap();
+        let seed = machine_seed();
+        let (recs, _) = planter::plant_some(f.path(), Lang::Fr, &seed, d.path(), false, &|_| false);
+        fs::write(&recs[0].path, b"my own notes").unwrap();
+        fs::write(d.path().join(TRAPS_FILE), b"{broken").unwrap();
+        let rep = cleanup(d.path());
+        assert_eq!((rep.removed, rep.kept), (2, 1));
+        assert!(recs[0].path.exists());
     }
 }

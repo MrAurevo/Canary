@@ -809,6 +809,7 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         folders: s.folders.clone(),
         lang: core::bait::windows_lang(),
         hidden: s.hidden,
+        seed: settings::machine_seed(),
     };
     let (h1, h2, p1, snd) = (app.clone(), app.clone(), pending.clone(), sound.clone());
     let on_incident: core::engine::IncidentFn = Box::new(move |inc| {

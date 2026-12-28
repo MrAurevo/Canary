@@ -9,9 +9,10 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use canary_lib::core::bait::Lang;
+use canary_lib::core::bait::{bait_name, BaitKind, Lang, LEGACY_NAMES};
 use canary_lib::core::engine::{Engine, EngineConfig, FolderState, TrapState};
 use canary_lib::core::journal::{self, Action, Incident};
+use canary_lib::core::store::{trap_id, TrapStore};
 use canary_lib::core::suspect::Verdict;
 
 struct Rig {
@@ -32,6 +33,7 @@ impl Rig {
             folders,
             lang: Lang::Fr,
             hidden: false,
+            seed: SEED.into(),
         }
     }
     fn start(&self) -> (Engine, Receiver<Incident>) {
@@ -49,14 +51,19 @@ impl Rig {
         );
         (e, rx)
     }
-    fn trap(&self, name: &str) -> PathBuf {
-        self.folder.path().join(name)
+    fn trap(&self, kind: BaitKind) -> PathBuf {
+        trap_in(self.folder.path(), kind)
     }
 }
 
-const PWD: &str = "!Mots de passe.txt";
-const XLSX: &str = "_Comptes_2026.xlsx";
-const DOCX: &str = "0_Contrat_bail.docx";
+const SEED: &str = "test-pc";
+const PWD: BaitKind = BaitKind::Txt;
+const XLSX: BaitKind = BaitKind::Xlsx;
+const DOCX: BaitKind = BaitKind::Docx;
+
+fn trap_in(folder: &Path, kind: BaitKind) -> PathBuf {
+    folder.join(bait_name(kind, Lang::Fr, SEED, folder, 0))
+}
 
 fn no_more(rx: &Receiver<Incident>, secs: u64) {
     if let Ok(i) = rx.recv_timeout(Duration::from_secs(secs)) {
@@ -142,7 +149,7 @@ fn engine_burst_yields_single_incident() {
     let rig = Rig::new();
     let (e, rx) = rig.start();
     for n in [PWD, XLSX, DOCX] {
-        fs::rename(rig.trap(n), rig.trap(&format!("{n}.locked"))).unwrap();
+        fs::rename(rig.trap(n), rig.trap(n).with_extension("locked")).unwrap();
     }
     for i in 0..500 {
         fs::write(rig.folder.path().join(format!("doc{i}.txt")), b"x").unwrap();
@@ -170,7 +177,7 @@ fn engine_folder_removed_marks_unavailable() {
     e.check_now();
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(e.status().folders[0].state, FolderState::Ok);
-    assert!(sub.join(PWD).exists());
+    assert!(trap_in(&sub, PWD).exists());
     no_more(&rx, 4);
     e.stop();
 }
@@ -200,6 +207,7 @@ fn engine_pause_suppresses_and_resyncs() {
         .traps
         .iter()
         .all(|t| t.state == TrapState::Intact));
+    assert_eq!(kept_copies(rig.folder.path()), ["user edit during pause"]);
     assert_eq!(
         journal::read_last(rig.data.path(), 1)[0].kind,
         journal::PAUSED_RESYNC
@@ -255,12 +263,165 @@ fn engine_disk_back_with_encrypted_trap_alerts_and_keeps_file() {
     e.check_now();
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(e.status().folders[0].state, FolderState::Unavailable);
-    fs::write(away.join(PWD), b"ENCRYPTED").unwrap();
+    fs::write(
+        away.join(trap_in(&sub, PWD).file_name().unwrap()),
+        b"ENCRYPTED",
+    )
+    .unwrap();
     // Plugged back: no "check now" needed, and the changed trap is reported, not deleted.
     rename_retry(&away, &sub);
     let inc = rx
         .recv_timeout(Duration::from_secs(8))
         .expect("incident after the disk came back");
-    assert!(inc.hits.iter().any(|h| h.path == sub.join(PWD)));
+    assert!(inc.hits.iter().any(|h| h.path == trap_in(&sub, PWD)));
+    e.stop();
+}
+
+/// Contents of the "(modifié N)" files kept in a folder.
+fn kept_copies(folder: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().contains("(modifié "))
+        .map(|p| fs::read_to_string(p).unwrap())
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn engine_lost_traps_file_is_rebuilt_and_changes_are_reported() {
+    for corrupt in [false, true] {
+        let rig = Rig::new();
+        let (e, _rx) = rig.start();
+        e.stop();
+        let list = rig.data.path().join("traps.json");
+        if corrupt {
+            fs::write(&list, "{oops").unwrap();
+        } else {
+            fs::remove_file(&list).unwrap();
+        }
+        fs::write(rig.trap(PWD), b"ENCRYPTED").unwrap();
+        fs::remove_file(rig.trap(XLSX)).unwrap();
+        let (e, rx) = rig.start();
+        let inc = rx.recv_timeout(Duration::from_secs(3)).expect("incident");
+        assert!(inc.while_closed);
+        assert_eq!(inc.hits.len(), 2, "{:?}", inc.hits);
+        e.resolve(inc.id, Action::Pass);
+        let st = e.status();
+        assert_eq!(st.traps.len(), 3);
+        assert!(st.traps.iter().all(|t| t.state == TrapState::Intact));
+        assert_eq!(st.folders[0].state, FolderState::Ok);
+        assert_eq!(kept_copies(rig.folder.path()), ["ENCRYPTED"]);
+        e.stop();
+    }
+}
+
+#[test]
+fn engine_lost_data_folder_still_plants_three_traps() {
+    let rig = Rig::new();
+    let (e, _rx) = rig.start();
+    e.stop();
+    fs::remove_dir_all(rig.data.path()).unwrap();
+    fs::write(rig.trap(PWD), b"maybe the user's").unwrap();
+    let (e, rx) = rig.start();
+    let st = e.status();
+    assert_eq!(st.traps.len(), 3);
+    assert!(st.traps.iter().all(|t| t.state == TrapState::Intact));
+    assert_eq!(st.folders[0].state, FolderState::Ok);
+    assert!(st.watching);
+    assert_eq!(fs::read(rig.trap(PWD)).unwrap(), b"maybe the user's");
+    no_more(&rx, 4);
+    e.stop();
+}
+
+#[test]
+fn engine_replaces_old_names_only_while_intact() {
+    let rig = Rig::new();
+    let (e, _rx) = rig.start();
+    e.stop();
+    // Turn the traps into those of an older Canary: same content, the old public names.
+    let mut store = TrapStore::load(rig.data.path());
+    for t in &mut store.traps {
+        let (old, _) = LEGACY_NAMES.iter().find(|(_, k)| *k == t.kind).unwrap();
+        let path = rig.folder.path().join(old);
+        fs::rename(&t.path, &path).unwrap();
+        t.id = trap_id(&path);
+        t.path = path;
+    }
+    store.save(rig.data.path()).unwrap();
+    let old = |i: usize| rig.folder.path().join(LEGACY_NAMES[i].0);
+    fs::write(old(0), b"my notes").unwrap();
+    let (e, rx) = rig.start();
+    let inc = rx.recv_timeout(Duration::from_secs(3)).expect("incident");
+    assert_eq!(inc.hits.len(), 1);
+    assert_eq!(fs::read(old(0)).unwrap(), b"my notes");
+    assert!(!old(1).exists() && !old(2).exists());
+    assert!(rig.trap(XLSX).exists() && rig.trap(DOCX).exists());
+    assert_eq!(e.status().traps.len(), 3);
+    no_more(&rx, 4);
+    e.stop();
+}
+
+#[test]
+fn engine_remove_keeps_a_trap_the_user_edited() {
+    let rig = Rig::new();
+    let (e, _rx) = rig.start();
+    e.pause_until(Some(SystemTime::now() + Duration::from_secs(3600)));
+    fs::write(rig.trap(PWD), b"my notes").unwrap();
+    e.remove_trap(&trap_id(&rig.trap(PWD)));
+    assert_eq!(fs::read(rig.trap(PWD)).unwrap(), b"my notes");
+    assert_eq!(e.status().traps.len(), 2);
+    e.stop();
+}
+
+#[test]
+fn engine_fake_sync_tool_is_named_as_the_suspect() {
+    let rig = Rig::new();
+    let (e, rx) = rig.start();
+    std::thread::sleep(Duration::from_millis(2500)); // let the sampler collect a baseline
+    let fake = rig.data.path().join("OneDrive.exe");
+    fs::copy(
+        r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        &fake,
+    )
+    .unwrap();
+    let script = format!(
+        "$b = New-Object byte[] 32MB; [IO.File]::WriteAllBytes('{0}', $b); [IO.File]::WriteAllText('{1}', 'ENCRYPTED'); 1..10 | % {{ [IO.File]::WriteAllBytes('{0}', $b); Start-Sleep -Milliseconds 400 }}",
+        rig.data.path().join("big.bin").display(),
+        rig.trap(PWD).display()
+    );
+    let st = std::process::Command::new(&fake)
+        .args(["-NoProfile", "-Command", &script])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let inc = rx.recv_timeout(Duration::from_secs(8)).expect("incident");
+    assert_eq!(inc.ranking.verdict, Verdict::Process, "{:?}", inc.ranking);
+    let top = inc.ranking.top.as_ref().unwrap();
+    assert!(top.name.eq_ignore_ascii_case("OneDrive.exe"), "{top:?}");
+    e.stop();
+}
+
+#[test]
+fn engine_lost_list_with_an_unplugged_disk_still_reports() {
+    let rig = Rig::new();
+    let disk = rig.folder.path().join("disk");
+    let away = rig.folder.path().join("away");
+    fs::create_dir(&disk).unwrap();
+    let (e, _rx) = rig.start_with(vec![disk.clone()]);
+    e.stop();
+    fs::remove_file(rig.data.path().join("traps.json")).unwrap();
+    let trap = trap_in(&disk, PWD);
+    fs::write(&trap, b"ENCRYPTED").unwrap();
+    fs::rename(&disk, &away).unwrap();
+    let (e, rx) = rig.start_with(vec![disk.clone()]);
+    no_more(&rx, 2);
+    fs::rename(&away, &disk).unwrap();
+    let inc = rx.recv_timeout(Duration::from_secs(8)).expect("incident");
+    assert_eq!(inc.hits.len(), 1);
+    assert_eq!(inc.hits[0].path, trap);
+    assert_eq!(e.status().traps.len(), 3);
+    assert_eq!(e.status().folders[0].state, FolderState::Ok);
     e.stop();
 }

@@ -34,7 +34,7 @@ tauri-plugin-dialog = "2.8.4"
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 url = "2"
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Media_Audio", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Globalization"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Com", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Media_Audio", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Globalization"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [profile.release]

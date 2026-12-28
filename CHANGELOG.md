@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Security and reliability fixes.
+
+- A program that only calls itself OneDrive, Dropbox, Google Drive, Explorer or a part of Windows is no longer trusted: Canary checks its signature or its location, and can stop it.
+- An encrypted or deleted bait file always raises the alert, even when only a sync tool was writing.
+- If Canary's list of bait files is lost or damaged, it is rebuilt and changes made meanwhile are reported.
+- The Status tab no longer says "Watching" when bait files are missing or changed, or when a folder is not covered.
+- A bait file you edited is never lost: it is kept under another name, or left in place when you remove the bait.
+- Bait file names now differ from one PC to another. Existing bait files are renamed at the first start, unless they were changed.
+- "Stop as administrator" now runs the Windows taskkill tool instead of Canary itself, and tells whether the program really stopped.
+- The alert says that the suspect is a guess and names the other programs that were writing.
+
 ## 0.1.1
 
 First public version.

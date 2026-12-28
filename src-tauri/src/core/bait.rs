@@ -3,9 +3,13 @@
 
 //! Bait files: believable, valid documents whose content changes from one PC to another.
 
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BaitKind {
     Txt,
@@ -33,30 +37,168 @@ fn lang_from_locale(loc: Option<&str>) -> Lang {
     }
 }
 
-/// The three baits planted in each folder. Names start with `!`, `0` or `_` so an
-/// alphabetical walk reaches them first.
-pub fn bait_set(lang: Lang) -> [(&'static str, BaitKind); 3] {
-    match lang {
-        Lang::Fr => [
-            ("!Mots de passe.txt", BaitKind::Txt),
-            ("_Comptes_2026.xlsx", BaitKind::Xlsx),
-            ("0_Contrat_bail.docx", BaitKind::Docx),
-        ],
-        Lang::En => [
-            ("!Passwords.txt", BaitKind::Txt),
-            ("_Accounts_2026.xlsx", BaitKind::Xlsx),
-            ("0_Lease_agreement.docx", BaitKind::Docx),
-        ],
-    }
+/// The baits planted in each folder: one of each kind.
+pub const BAIT_KINDS: [BaitKind; 3] = [BaitKind::Txt, BaitKind::Xlsx, BaitKind::Docx];
+
+/// Names every Canary up to 0.1.1 used, on every PC. Replaced by `bait_name` when intact.
+pub const LEGACY_NAMES: [(&str, BaitKind); 6] = [
+    ("!Mots de passe.txt", BaitKind::Txt),
+    ("_Comptes_2026.xlsx", BaitKind::Xlsx),
+    ("0_Contrat_bail.docx", BaitKind::Docx),
+    ("!Passwords.txt", BaitKind::Txt),
+    ("_Accounts_2026.xlsx", BaitKind::Xlsx),
+    ("0_Lease_agreement.docx", BaitKind::Docx),
+];
+
+pub fn is_legacy_name(name: &str) -> bool {
+    LEGACY_NAMES
+        .iter()
+        .any(|(n, _)| n.eq_ignore_ascii_case(name))
 }
 
-/// Kind of a bait from its file name, for any language.
-pub fn kind_of(name: &str) -> Option<BaitKind> {
-    [Lang::Fr, Lang::En]
-        .iter()
-        .flat_map(|l| bait_set(*l))
-        .find(|(n, _)| n.eq_ignore_ascii_case(name))
-        .map(|(_, k)| k)
+/// Other names to try when a file of the user already has the first one.
+pub const NAME_VARIANTS: u32 = 4;
+
+/// Name of a bait: different on each PC (`seed`) and in each folder, so no fixed list of
+/// names lets ransomware skip the traps, and always the same for one PC and folder, so lost
+/// traps are found again. Starts with `!`, `0` or `_` so an alphabetical walk reaches it first.
+pub fn bait_name(kind: BaitKind, lang: Lang, seed: &str, folder: &Path, variant: u32) -> String {
+    let folder = folder.to_string_lossy().to_lowercase();
+    let h = Sha256::digest(format!("{seed}|{folder}|{kind:?}|{variant}").as_bytes());
+    let pick = |i: usize, list: &[&'static str]| list[h[i] as usize % list.len()];
+    let stems: &[&'static str] = match (kind, lang) {
+        (BaitKind::Txt, Lang::Fr) => &[
+            "Mots de passe",
+            "Mes mots de passe",
+            "Codes perso",
+            "Codes acces",
+            "Identifiants",
+            "Mes identifiants",
+            "Acces comptes",
+            "Liste mots de passe",
+        ],
+        (BaitKind::Txt, Lang::En) => &[
+            "Passwords",
+            "My passwords",
+            "Logins",
+            "My logins",
+            "Account access",
+            "Password list",
+            "Personal codes",
+            "Credentials",
+        ],
+        (BaitKind::Xlsx, Lang::Fr) => &[
+            "Comptes",
+            "Mes comptes",
+            "Budget",
+            "Budget maison",
+            "Depenses",
+            "Releve comptes",
+            "Compte courant",
+            "Finances",
+        ],
+        (BaitKind::Xlsx, Lang::En) => &[
+            "Accounts",
+            "My accounts",
+            "Budget",
+            "Home budget",
+            "Expenses",
+            "Bank statement",
+            "Current account",
+            "Finances",
+        ],
+        (_, Lang::Fr) => &[
+            "Contrat bail",
+            "Bail appartement",
+            "Contrat location",
+            "Bail signe",
+            "Bail residence",
+            "Location maison",
+            "Contrat logement",
+            "Bail",
+        ],
+        (_, Lang::En) => &[
+            "Lease agreement",
+            "Lease",
+            "Rental contract",
+            "Signed lease",
+            "Apartment lease",
+            "House rental",
+            "Tenancy agreement",
+            "Rental agreement",
+        ],
+    };
+    let sep = pick(2, &[" ", "_", "-"]);
+    let ext = match kind {
+        BaitKind::Txt => "txt",
+        BaitKind::Docx => "docx",
+        BaitKind::Xlsx => "xlsx",
+        BaitKind::Pdf => "pdf",
+    };
+    format!(
+        "{}{}{}.{ext}",
+        pick(0, &["!", "_", "0_", "!_", "00_", "__"]),
+        pick(1, stems).replace(' ', sep),
+        pick(
+            3,
+            &["", " 2025", " 2026", " final", " v2", " v3", " 2", " 1"]
+        )
+        .replace(' ', sep),
+    )
+}
+
+/// Every name a trap of this folder may have had, newest naming first.
+pub fn known_names(seed: &str, folder: &Path) -> Vec<(String, BaitKind)> {
+    let mut v = vec![];
+    for lang in [Lang::Fr, Lang::En] {
+        for kind in BAIT_KINDS {
+            for n in 0..NAME_VARIANTS {
+                v.push((bait_name(kind, lang, seed, folder, n), kind));
+            }
+        }
+    }
+    v.extend(LEGACY_NAMES.map(|(n, k)| (n.to_string(), k)));
+    v
+}
+
+/// Same Office document apart from its metadata? Some sync services rewrite the metadata of
+/// the documents they carry; an encrypted or edited file never passes.
+pub fn same_document(kind: BaitKind, ours: &[u8], theirs: &[u8]) -> bool {
+    use std::io::Read;
+    if !matches!(kind, BaitKind::Docx | BaitKind::Xlsx) {
+        return false;
+    }
+    let parts = |bytes: &[u8]| -> Option<HashMap<String, Vec<u8>>> {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
+        let mut out = HashMap::new();
+        for i in 0..z.len() {
+            let f = z.by_index(i).ok()?;
+            let name = f.name().ok()?.into_owned();
+            let mut body = vec![];
+            f.take(1 << 20).read_to_end(&mut body).ok()?;
+            out.insert(name, body);
+        }
+        Some(out)
+    };
+    // The lists of parts change when metadata is added.
+    let list = |n: &str| n == "[Content_Types].xml" || n.ends_with(".rels");
+    let meta = |n: &str| n.starts_with("docProps/") || n.starts_with("customXml/");
+    let (Some(a), Some(b)) = (parts(ours), parts(theirs)) else {
+        return false;
+    };
+    a.iter()
+        .all(|(n, body)| b.get(n).is_some_and(|x| list(n) || x == body))
+        && b.keys().all(|n| a.contains_key(n) || list(n) || meta(n))
+}
+
+/// The same Office document with one more part.
+#[cfg(test)]
+pub fn with_part(doc: &[u8], name: &str) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new_append(std::io::Cursor::new(doc.to_vec())).unwrap();
+    z.start_file(name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    std::io::Write::write_all(&mut z, b"<x/>").unwrap();
+    z.finish().unwrap().into_inner()
 }
 
 struct Rng(u64);
@@ -370,14 +512,45 @@ mod tests {
     }
 
     #[test]
-    fn names_sort_first() {
-        for l in [Lang::Fr, Lang::En] {
-            for (n, k) in bait_set(l) {
-                assert!("!0_".contains(n.chars().next().unwrap()), "{n}");
-                assert_eq!(kind_of(n), Some(k));
+    fn names_sort_first_and_suit_windows() {
+        for lang in [Lang::Fr, Lang::En] {
+            for kind in BAIT_KINDS {
+                for i in 0..200 {
+                    let n = bait_name(kind, lang, &format!("pc{i}"), Path::new(r"C:\Docs"), 0);
+                    assert!("!0_".contains(n.chars().next().unwrap()), "{n}");
+                    assert!(
+                        n.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || "!_-. ".contains(c)),
+                        "{n}"
+                    );
+                }
             }
         }
-        assert_eq!(kind_of("~$_Comptes_2026.xlsx"), None);
+    }
+
+    #[test]
+    fn names_differ_between_pcs_and_stay_stable_on_one() {
+        let name =
+            |seed: &str, dir: &str| bait_name(BaitKind::Txt, Lang::Fr, seed, Path::new(dir), 0);
+        assert_eq!(name("pc1", r"C:\Docs"), name("pc1", r"c:\docs"));
+        let all: std::collections::HashSet<String> = (0..200)
+            .map(|i| name(&format!("pc{i}"), r"C:\Docs"))
+            .collect();
+        assert!(all.len() > 100, "only {} names", all.len());
+    }
+
+    #[test]
+    fn same_document_ignores_metadata_only() {
+        let ours = render(BaitKind::Docx, Lang::Fr, 1);
+        let tagged = with_part(&ours, "docProps/custom.xml");
+        assert_ne!(tagged, ours);
+        assert!(same_document(BaitKind::Docx, &ours, &tagged));
+        let other = render(BaitKind::Docx, Lang::Fr, 2);
+        assert!(!same_document(BaitKind::Docx, &ours, &other));
+        assert!(!same_document(BaitKind::Docx, &ours, b"ENCRYPTED"));
+        let macros = with_part(&ours, "word/vbaProject.bin");
+        assert!(!same_document(BaitKind::Docx, &ours, &macros));
+        assert!(!same_document(BaitKind::Txt, b"a", b"a"));
     }
 
     #[test]
@@ -393,7 +566,7 @@ mod tests {
         let dir = std::env::temp_dir().join("canary-samples");
         std::fs::create_dir_all(&dir).unwrap();
         for l in [Lang::Fr, Lang::En] {
-            for (n, k) in bait_set(l) {
+            for (n, k) in LEGACY_NAMES {
                 std::fs::write(dir.join(n), render(k, l, 42)).unwrap();
             }
         }

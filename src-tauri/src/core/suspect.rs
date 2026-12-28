@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::trust::{self, is_explorer, is_sync, is_trusted};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IoSample {
     pub pid: u32,
@@ -54,45 +56,11 @@ impl Ranking {
     }
 }
 
-/// Never named as suspects (case-insensitive).
-pub const TRUSTED: [&str; 8] = [
-    "OneDrive.exe",
-    "Dropbox.exe",
-    "GoogleDriveFS.exe",
-    "FileHistory.exe",
-    "MsMpEng.exe",
-    "MpDefenderCoreService.exe",
-    "SearchIndexer.exe",
-    "SearchProtocolHost.exe",
-];
-/// The trusted processes that sync files from other devices.
-pub const SYNC_TOOLS: [&str; 3] = ["OneDrive.exe", "Dropbox.exe", "GoogleDriveFS.exe"];
-
-pub fn is_trusted(name: &str) -> bool {
-    TRUSTED.iter().any(|t| t.eq_ignore_ascii_case(name))
-}
-
-fn is_sync(name: &str) -> bool {
-    SYNC_TOOLS.iter().any(|t| t.eq_ignore_ascii_case(name))
-}
-
-/// Is this trusted-by-name process the real one? Sync tools must carry their vendor's
-/// signature-free version info (CompanyName); a protected system process whose exe path
-/// cannot be read is taken as genuine.
-fn genuine(s: &IoSample) -> bool {
-    match &s.exe {
-        Some(p) => publisher_of(p).is_some_and(|c| {
-            ["Microsoft", "Dropbox", "Google"]
-                .iter()
-                .any(|v| c.contains(v))
-        }),
-        None => !is_sync(&s.name),
-    }
-}
-
 /// Rank writers between two samples.
 pub fn rank(before: &[IoSample], after: &[IoSample], self_pid: u32) -> Ranking {
-    rank_with(before, after, self_pid, &genuine)
+    rank_with(before, after, self_pid, &|s| {
+        trust::genuine(&s.name, s.exe.as_deref())
+    })
 }
 
 /// `rank` with the check that a trusted name is the real program.
@@ -131,7 +99,7 @@ pub fn rank_with(
     };
     match writers.first() {
         Some(top) => Ranking {
-            verdict: if top.0.name.eq_ignore_ascii_case("explorer.exe") {
+            verdict: if is_explorer(&top.0.name, top.0.exe.as_deref()) {
                 Verdict::Explorer
             } else {
                 Verdict::Process
@@ -186,7 +154,11 @@ impl Sampler {
             .map(|p| IoSample {
                 pid: p.pid().as_u32(),
                 name: p.name().to_string_lossy().into_owned(),
-                exe: p.exe().map(Path::to_path_buf),
+                // Windows may give no path: an empty one is not a location.
+                exe: p
+                    .exe()
+                    .filter(|e| !e.as_os_str().is_empty())
+                    .map(Path::to_path_buf),
                 start_time: p.start_time(),
                 written: p.disk_usage().total_written_bytes,
             })
@@ -232,67 +204,6 @@ impl Sampler {
             self.history.pop_front();
         }
         self.history.push_back(snap);
-    }
-}
-
-/// `CompanyName` from the file's version resource.
-pub fn publisher_of(exe: &Path) -> Option<String> {
-    #[cfg(windows)]
-    unsafe {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::{
-            GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
-        };
-        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
-        let path: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
-        let size = GetFileVersionInfoSizeW(path.as_ptr(), std::ptr::null_mut());
-        if size == 0 {
-            return None;
-        }
-        let mut buf = vec![0u8; size as usize];
-        if GetFileVersionInfoW(path.as_ptr(), 0, size, buf.as_mut_ptr().cast()) == 0 {
-            return None;
-        }
-        let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
-        let mut len: u32 = 0;
-        let mut langs: Vec<(u16, u16)> = vec![];
-        if VerQueryValueW(
-            buf.as_ptr().cast(),
-            wide("\\VarFileInfo\\Translation").as_ptr(),
-            &mut ptr,
-            &mut len,
-        ) != 0
-            && len >= 4
-        {
-            let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
-            langs.extend(
-                pairs
-                    .chunks(2)
-                    .filter(|c| c.len() == 2)
-                    .map(|c| (c[0], c[1])),
-            );
-        }
-        langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x040C, 0x04B0)]);
-        for (l, cp) in langs {
-            let key = wide(&format!("\\StringFileInfo\\{l:04x}{cp:04x}\\CompanyName"));
-            if VerQueryValueW(buf.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut len) != 0 && len > 1
-            {
-                let s = String::from_utf16_lossy(std::slice::from_raw_parts(
-                    ptr as *const u16,
-                    len as usize,
-                ));
-                let s = s.trim_end_matches('\0').trim().to_string();
-                if !s.is_empty() {
-                    return Some(s);
-                }
-            }
-        }
-        None
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = exe;
-        None
     }
 }
 
@@ -380,6 +291,14 @@ mod tests {
     }
 
     #[test]
+    fn fake_explorer_is_a_suspect() {
+        let mut fake = s(30, "explorer.exe", 1, 10);
+        fake.exe = Some(PathBuf::from(r"C:\Users\x\AppData\Local\Temp\explorer.exe"));
+        let r = rank(&[], &[fake], 1);
+        assert_eq!(r.verdict, Verdict::Process);
+    }
+
+    #[test]
     fn rank_sync_only_verdict() {
         let r = rank_with(
             &[s(40, "OneDrive.exe", 1, 0)],
@@ -447,12 +366,5 @@ mod tests {
         let (b, a) = sm.span(5);
         let r = rank(&b, &a, 0);
         assert_eq!(r.top.unwrap().name, "evil.exe");
-    }
-
-    #[test]
-    fn publisher_of_explorer_is_microsoft() {
-        let win = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
-        let p = publisher_of(&Path::new(&win).join("explorer.exe")).unwrap();
-        assert!(p.contains("Microsoft"), "{p}");
     }
 }

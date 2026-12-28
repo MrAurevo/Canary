@@ -15,8 +15,9 @@ use tauri_plugin_autostart::ManagerExt as _;
 use crate::alert::Pending;
 use crate::core::engine::Engine;
 use crate::core::journal::{self, Action};
-use crate::core::kill::BlockResult;
-use crate::core::suspect::{Suspect, TRUSTED};
+use crate::core::kill::{terminate_elevated, BlockResult, ElevatedResult};
+use crate::core::suspect::Suspect;
+use crate::core::trust::TRUSTED;
 use crate::settings::Settings;
 
 pub struct AppState {
@@ -80,23 +81,9 @@ pub fn on_tray_menu(app: &AppHandle, id: &str) {
     }
 }
 
-/// Command-line entries that must not start the UI: `--kill <pid> <start>` (elevated stop).
+/// Command-line entry that must not start the UI: `--cleanup` (run by the uninstaller).
 pub fn cli(args: &[String]) -> Option<i32> {
-    match args.get(1).map(String::as_str) {
-        Some("--kill") => {
-            let pid = args.get(2)?.parse().ok()?;
-            let start = args.get(3)?.parse().ok()?;
-            Some(
-                if crate::core::kill::terminate(pid, start) == BlockResult::Ok {
-                    0
-                } else {
-                    1
-                },
-            )
-        }
-        Some("--cleanup") => Some(crate::cleanup::run_cli()),
-        _ => None,
-    }
+    (args.get(1).map(String::as_str) == Some("--cleanup")).then(crate::cleanup::run_cli)
 }
 
 // ---------------------------------------------------------------- commands
@@ -259,31 +246,27 @@ pub fn canary_alert_decide(app: AppHandle, state: State<'_, AppState>, action: S
     ok(json!({ "result": result }))
 }
 
-/// Relaunch Canary elevated just to stop the suspect Windows refused to stop.
+/// Ask for administrator rights just to stop the suspect Windows refused to stop.
+/// Async: the administrator prompt must not freeze the windows.
 #[tauri::command]
-pub fn canary_elevate_kill(state: State<'_, AppState>) -> Value {
+pub async fn canary_elevate_kill(app: AppHandle) -> Value {
+    let state = app.state::<AppState>();
     let Some(s) = lock(&state.last_denied).clone() else {
         return json!({ "ok": false, "error": "nothing_denied" });
     };
-    match shell_execute(
-        "runas",
-        &std::env::current_exe()
-            .unwrap_or_default()
-            .to_string_lossy(),
-        &format!("--kill {} {}", s.pid, s.start_time),
-    ) {
-        true => {
-            *lock(&state.last_denied) = None;
-            ok(json!({}))
-        }
-        false => json!({ "ok": false, "error": "cancelled" }),
+    let result = terminate_elevated(s.pid, s.start_time, &|exe, args| {
+        shell_execute("runas", exe, args, true)
+    });
+    if !matches!(result, ElevatedResult::Cancelled | ElevatedResult::Failed) {
+        *lock(&state.last_denied) = None;
     }
+    ok(json!({ "result": result }))
 }
 
 /// Windows Security › Ransomware protection (Controlled folder access).
 #[tauri::command]
 pub fn canary_open_cfa_settings() -> Value {
-    if shell_execute("open", "windowsdefender://ransomwareprotection", "") {
+    if shell_execute("open", "windowsdefender://ransomwareprotection", "", false) {
         ok(json!({}))
     } else {
         json!({ "ok": false })
@@ -313,11 +296,11 @@ pub fn canary_check_now(state: State<'_, AppState>) -> Value {
     ok(json!({}))
 }
 
-fn shell_execute(verb: &str, file: &str, params: &str) -> bool {
+fn shell_execute(verb: &str, file: &str, params: &str, hidden: bool) -> bool {
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
         let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
         let (v, f, p) = (w(verb), w(file), w(params));
         let r = ShellExecuteW(
@@ -326,13 +309,13 @@ fn shell_execute(verb: &str, file: &str, params: &str) -> bool {
             f.as_ptr(),
             p.as_ptr(),
             std::ptr::null(),
-            SW_SHOWNORMAL,
+            if hidden { SW_HIDE } else { SW_SHOWNORMAL },
         );
         r as isize > 32
     }
     #[cfg(not(windows))]
     {
-        let _ = (verb, file, params);
+        let _ = (verb, file, params, hidden);
         false
     }
 }

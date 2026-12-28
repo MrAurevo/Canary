@@ -69,20 +69,24 @@
   /* ---------- status ---------- */
 
   const STATE_KEY = { intact: "stateIntact", missing: "stateMissing", modified: "stateModified" };
-  const FOLDER_KEY = { ok: "folderOk", blocked: "folderBlocked", unavailable: "folderUnavailable" };
+  const FOLDER_KEY = { ok: "folderOk", partial: "folderPartial", blocked: "folderBlocked", unavailable: "folderUnavailable" };
 
   function renderStatus() {
     const box = $("cyState");
     if (!box || !data) return;
     const st = data.status;
     const intact = st.traps.filter((x) => x.state === "intact").length;
+    const whole = intact === st.traps.length && st.folders.every((f) => f.state === "ok") && st.watching !== false;
     let cls = "ok", title = t("stOk");
+    if (!intact) { cls = "warn"; title = t("stNoTrap"); }
+    else if (!whole) { cls = "warn"; title = t("stPartial"); }
     if (data.alertOpen) { cls = "alert"; title = t("stAlert"); }
     else if (st.paused) { cls = "paused"; title = st.paused_until ? fmt("stPausedUntil", { time: hour(st.paused_until) }) : t("stPaused"); }
     box.className = "panel cy-state cy-" + cls;
     $("cyStateTitle").textContent = title;
     $("cyStateTraps").textContent = fmt("stTraps", { n: intact, total: st.traps.length });
-    $("cyStateFolders").textContent = fmt("stFolders", { n: st.folders.filter((f) => f.state === "ok").length });
+    $("cyStateFolders").textContent = fmt("stFolders", { n: st.folders.filter((f) => f.state === "ok" || f.state === "partial").length })
+      + (st.watching === false ? " · " + t("stSlow") : "");
     $("cyStateCheck").textContent = fmt("stLastCheck", { when: when(st.last_check) });
     $("btnPause").textContent = st.paused ? t("btnResume") : t("btnPause");
     $("btnShowAlert").hidden = !data.alertOpen;
@@ -182,7 +186,12 @@
 
   async function refresh() {
     const res = await call("canary_status");
-    if (!res || !res.ok) return;
+    if (!res || !res.ok) {
+      // Never leave an old "Watching" on screen when Canary's engine does not answer.
+      $("cyState").className = "panel cy-state cy-warn";
+      $("cyStateTitle").textContent = t("stUnknown");
+      return;
+    }
     data = res;
     renderStatus();
     renderTraps();

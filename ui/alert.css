@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Mr-Aurevo-X */
-/* Canary — alert window (440×330, always on top). */
+/* Canary — alert window (440×390, always on top). */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: #030304; color: #f4f4f5; font: 14px/1.4 "Inter", system-ui, sans-serif; overflow: hidden; user-select: none; }

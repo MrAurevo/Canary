@@ -15,13 +15,14 @@ use std::time::{Duration, Instant, SystemTime};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
-use super::bait::Lang;
+use super::bait::{is_legacy_name, BaitKind, Lang, BAIT_KINDS};
 use super::classify::{classify, is_trap_path, Change, Grouper, TrapHit};
 use super::journal::{self, now_ms, Action, Incident, JournalEvent};
 use super::kill::{terminate, BlockResult};
 use super::planter::{self, plant_some, PlantError};
 use super::store::{hash_file, TrapRecord, TrapStore};
-use super::suspect::{publisher_of, rank, Ranking, Sampler, Verdict, HISTORY};
+use super::suspect::{rank, Ranking, Sampler, Verdict, HISTORY};
+use super::trust::publisher_of;
 
 pub const FULL_CHECK_EVERY: Duration = Duration::from_secs(600);
 const CHANNEL_CAP: usize = 1024;
@@ -32,6 +33,8 @@ pub struct EngineConfig {
     pub folders: Vec<PathBuf>,
     pub lang: Lang,
     pub hidden: bool,
+    /// Makes the trap names of this PC its own (see `bait_name`).
+    pub seed: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -46,6 +49,8 @@ pub enum TrapState {
 #[serde(rename_all = "lowercase")]
 pub enum FolderState {
     Ok,
+    /// Watched, but some trap could not be placed.
+    Partial,
     Blocked,
     Unavailable,
 }
@@ -70,6 +75,8 @@ pub struct Status {
     pub traps: Vec<TrapStatus>,
     pub folders: Vec<FolderStatus>,
     pub last_check: i64,
+    /// Changes are seen at once; if false, only by the check every 10 minutes.
+    pub watching: bool,
 }
 
 pub type IncidentFn = Box<dyn Fn(Incident) + Send + Sync>;
@@ -110,6 +117,16 @@ fn key(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
+/// Kind of a trap from the extension of its path (each kind is planted once per folder).
+fn kind_of(p: &Path) -> Option<BaitKind> {
+    match p.extension()?.to_string_lossy().to_lowercase().as_str() {
+        "txt" => Some(BaitKind::Txt),
+        "xlsx" => Some(BaitKind::Xlsx),
+        "docx" => Some(BaitKind::Docx),
+        _ => None,
+    }
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -132,32 +149,78 @@ impl Inner {
         self.folder_states.insert(folder.to_path_buf(), st);
     }
 
+    /// `traps.json` was lost: find our traps of this folder again from their backup copies.
+    /// One that was changed or deleted meanwhile is then reported by the check.
+    fn recover_folder(&mut self, folder: &Path) {
+        if !folder.is_dir() {
+            return;
+        }
+        for r in planter::recover_all(folder, &self.cfg.seed, &self.cfg.data_dir) {
+            if !self.store.is_removed(&r.path) {
+                self.store.upsert(r);
+            }
+        }
+    }
+
     /// Plant the missing traps of a folder; record the folder's state.
     fn ensure_folder(&mut self, folder: &Path) {
-        let have: HashSet<String> = self
+        let here: Vec<TrapRecord> = self
             .store
             .traps
             .iter()
             .filter(|t| t.folder == folder)
-            .map(|t| key(&t.path))
+            .cloned()
             .collect();
-        let removed: HashSet<String> = self.store.removed.iter().cloned().collect();
-        let skip = |p: &Path| have.contains(&key(p)) || removed.contains(&key(p));
+        // Traps with the old names, the same on every PC: replaced while they are intact.
+        let (old, have): (Vec<TrapRecord>, Vec<TrapRecord>) = here.into_iter().partition(|t| {
+            t.path
+                .file_name()
+                .is_some_and(|n| is_legacy_name(&n.to_string_lossy()))
+                && t.path.exists()
+                && classify(t, None).is_none()
+        });
+        let folder_key = PathBuf::from(key(folder));
+        let removed: HashSet<BaitKind> = self
+            .store
+            .removed
+            .iter()
+            .map(Path::new)
+            .filter(|p| p.parent() == Some(&folder_key))
+            .filter_map(kind_of)
+            .collect();
+        let skip = |k: BaitKind| removed.contains(&k) || have.iter().any(|t| t.kind == k);
         let (recs, err) = plant_some(
             folder,
             self.cfg.lang,
+            &self.cfg.seed,
             &self.cfg.data_dir,
             self.cfg.hidden,
             &skip,
         );
         for r in recs {
+            for o in old.iter().filter(|o| o.kind == r.kind) {
+                self.store.traps.retain(|t| t.id != o.id);
+                planter::remove_if_unchanged(o, &self.cfg.data_dir);
+            }
             self.store.upsert(r);
         }
+        let complete = BAIT_KINDS.iter().all(|k| {
+            removed.contains(k)
+                || self
+                    .store
+                    .traps
+                    .iter()
+                    .any(|t| t.folder == folder && t.kind == *k)
+        });
         match err {
             Some(e) => self.set_folder_err(folder, &e),
             None => {
-                self.folder_states
-                    .insert(folder.to_path_buf(), FolderState::Ok);
+                let st = if complete {
+                    FolderState::Ok
+                } else {
+                    FolderState::Partial
+                };
+                self.folder_states.insert(folder.to_path_buf(), st);
             }
         }
         self.save();
@@ -265,10 +328,15 @@ impl Engine {
             lock(&s.sampler).tick();
             let incident = {
                 let mut g = lock(&s.inner);
+                let folders = g.cfg.folders.clone();
+                if g.store.traps.is_empty() && g.store.removed.is_empty() {
+                    for f in &folders {
+                        g.recover_folder(f);
+                    }
+                }
                 let hits = g.changed_traps();
                 let inc =
                     (!hits.is_empty()).then(|| g.new_incident(hits, Ranking::unknown(), true));
-                let folders = g.cfg.folders.clone();
                 for f in folders {
                     g.ensure_folder(&f);
                 }
@@ -337,6 +405,9 @@ impl Engine {
             traps,
             folders,
             last_check: g.last_check,
+            watching: g.cfg.folders.iter().all(|f| {
+                g.watched.contains(f) || g.folder_states.get(f) == Some(&FolderState::Unavailable)
+            }),
         }
     }
 
@@ -410,7 +481,8 @@ impl Engine {
         {
             let mut g = lock(&self.shared.inner);
             if let Some(r) = g.store.find(id).cloned() {
-                let _ = planter::remove(&r, &g.cfg.data_dir);
+                // A trap the user wrote in is their file now: it stays.
+                planter::remove_if_unchanged(&r, &g.cfg.data_dir);
                 g.store.traps.retain(|t| t.id != id);
                 g.store.removed.push(key(&r.path));
                 g.save();
@@ -538,7 +610,9 @@ fn handle_event_inner(s: &Shared, ev: notify::Event) -> bool {
             // Second half of a rename: attach the new name to the trap that left.
             if let (Some((id, t)), Some(to)) = (g.last_rename_from.take(), ev.paths.first()) {
                 if now.duration_since(t) < Duration::from_secs(1) {
-                    if let Some(r) = g.store.find(&id).cloned() {
+                    // Already back in place: it was Canary keeping a changed file.
+                    let gone = g.store.find(&id).filter(|r| !r.path.exists()).cloned();
+                    if let Some(r) = gone {
                         g.grouper.push(
                             TrapHit {
                                 trap_id: id,
@@ -611,6 +685,11 @@ fn handle_group(s: &Shared, hits: Vec<TrapHit>) {
     for sus in ranking.top.iter_mut().chain(ranking.others.iter_mut()) {
         sus.publisher = sus.exe.as_deref().and_then(|e| publisher_of(Path::new(e)));
     }
+    conclude(s, hits, ranking);
+}
+
+/// What a finished group of hits means: nothing, a harmless sync, or an incident.
+fn conclude(s: &Shared, hits: Vec<TrapHit>, ranking: Ranking) {
     let incident = {
         let mut g = lock(&s.inner);
         if g.paused() {
@@ -630,30 +709,27 @@ fn handle_group(s: &Shared, hits: Vec<TrapHit>) {
                 g.unwatch(&r.folder);
             }
         }
-        if kept.is_empty() {
-            None
-        } else if ranking.verdict == Verdict::SyncOnly {
-            for h in &kept {
-                let Some(r) = g.store.find(&h.trap_id).cloned() else {
-                    continue;
-                };
-                if r.path.exists() {
-                    if let Ok(n) = planter::accept_current(&r) {
-                        g.store.upsert(n);
-                    }
-                } else {
-                    g.restore(&r);
-                }
+        // Only a genuine sync tool was writing. A metadata change is its normal work; anything
+        // else is reported: the attack may come from another device, or hide behind the tool.
+        if ranking.verdict == Verdict::SyncOnly {
+            let mut synced = vec![];
+            kept.retain(|h| {
+                let rec = g.store.find(&h.trap_id).cloned();
+                let new = rec.and_then(|r| planter::accept_synced(&r, &g.cfg.data_dir));
+                let Some(n) = new else { return true };
+                g.store.upsert(n);
+                synced.push(h.clone());
+                false
+            });
+            if !synced.is_empty() {
+                g.save();
+                let _ = journal::append(
+                    &g.cfg.data_dir,
+                    &JournalEvent::new(journal::SYNCED, &synced, &ranking, Action::None, None),
+                );
             }
-            g.save();
-            let _ = journal::append(
-                &g.cfg.data_dir,
-                &JournalEvent::new(journal::SYNCED, &kept, &ranking, Action::None, None),
-            );
-            None
-        } else {
-            Some(g.new_incident(kept, ranking, false))
         }
+        (!kept.is_empty()).then(|| g.new_incident(kept, ranking, false))
     };
     match incident {
         Some(inc) => (s.on_incident)(inc),
@@ -735,6 +811,10 @@ fn clock_loop(s: Arc<Shared>) {
             for f in folders {
                 let state = g.folder_states.get(&f).copied();
                 if state == Some(FolderState::Unavailable) && f.is_dir() {
+                    // The list may have been lost while the disk was away.
+                    if !g.store.traps.iter().any(|t| t.folder == f) {
+                        g.recover_folder(&f);
+                    }
                     // Missing traps (another disk, an emptied folder) are planted again. Traps
                     // still there stay recorded: a changed one is reported just below.
                     g.store.traps.retain(|t| t.folder != f || t.path.exists());
@@ -762,5 +842,97 @@ fn clock_loop(s: Arc<Shared>) {
             Some(inc) => (s.on_incident)(inc),
             None => (s.on_change)(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::bait::with_part;
+    use crate::core::planter::plant;
+
+    struct Rig {
+        engine: Engine,
+        rx: std::sync::mpsc::Receiver<Incident>,
+        recs: Vec<TrapRecord>,
+        _dirs: (tempfile::TempDir, tempfile::TempDir),
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            let (f, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+            let recs = plant(f.path(), Lang::Fr, d.path(), false).unwrap();
+            TrapStore {
+                traps: recs.clone(),
+                removed: vec![],
+            }
+            .save(d.path())
+            .unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let tx = Mutex::new(tx);
+            let engine = Engine::start(
+                EngineConfig {
+                    data_dir: d.path().into(),
+                    folders: vec![f.path().into()],
+                    lang: Lang::Fr,
+                    hidden: false,
+                    seed: "test".into(),
+                },
+                Box::new(move |i| {
+                    let _ = tx.lock().unwrap().send(i);
+                }),
+                Box::new(|| {}),
+            );
+            Rig {
+                engine,
+                rx,
+                recs,
+                _dirs: (f, d),
+            }
+        }
+
+        /// Conclude at once, before the watcher's own 3 s group is ready.
+        fn sync_only(&self, hits: &[(usize, Change)]) {
+            let hits = hits
+                .iter()
+                .map(|(i, change)| TrapHit {
+                    trap_id: self.recs[*i].id.clone(),
+                    path: self.recs[*i].path.clone(),
+                    change: change.clone(),
+                })
+                .collect();
+            let ranking = Ranking {
+                verdict: Verdict::SyncOnly,
+                ..Ranking::unknown()
+            };
+            conclude(&self.engine.shared, hits, ranking);
+        }
+    }
+
+    #[test]
+    fn sync_tool_alone_never_hides_an_encrypted_or_deleted_trap() {
+        let rig = Rig::new();
+        std::fs::write(&rig.recs[0].path, b"ENCRYPTED").unwrap();
+        std::fs::remove_file(&rig.recs[1].path).unwrap();
+        rig.sync_only(&[(0, Change::Modified), (1, Change::Deleted)]);
+        let inc = rig.rx.try_recv().expect("an alert");
+        assert_eq!(inc.hits.len(), 2);
+        assert_eq!(inc.ranking.verdict, Verdict::SyncOnly);
+        rig.engine.stop();
+    }
+
+    #[test]
+    fn sync_tool_changing_only_metadata_or_nothing_is_silent() {
+        let rig = Rig::new();
+        let at = |k: BaitKind| rig.recs.iter().position(|r| r.kind == k).unwrap();
+        let (txt, docx) = (at(BaitKind::Txt), at(BaitKind::Docx));
+        let path = &rig.recs[docx].path;
+        let tagged = with_part(&std::fs::read(path).unwrap(), "docProps/custom.xml");
+        std::fs::write(path, tagged).unwrap();
+        rig.sync_only(&[(txt, Change::Modified), (docx, Change::Modified)]);
+        assert!(rig.rx.try_recv().is_err());
+        let st = rig.engine.status();
+        assert!(st.traps.iter().all(|t| t.state == TrapState::Intact));
+        rig.engine.stop();
     }
 }
