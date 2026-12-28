@@ -11,7 +11,7 @@ Security and reliability fixes.
 - A bait file you edited is never lost: it is kept under another name, or left in place when you remove the bait.
 - Bait file names now differ from one PC to another. Existing bait files are renamed at the first start, unless they were changed.
 - "Stop as administrator" now runs the Windows taskkill tool instead of Canary itself, and tells whether the program really stopped.
-- The alert says that the suspect is a guess and names the other programs that were writing.
+- The alert says that the suspect is a guess and names up to three other programs that were writing, each once. Canary's own window is no longer among them.
 
 ## 0.1.1
 

@@ -26,6 +26,13 @@ const SYNC_TOOLS: [(&str, &str); 3] = [
     ("GoogleDriveFS.exe", "Google LLC"),
 ];
 
+/// The program that draws Canary's own windows.
+const WEBVIEW: &str = "msedgewebview2.exe";
+
+pub fn is_webview(name: &str) -> bool {
+    name.eq_ignore_ascii_case(WEBVIEW)
+}
+
 pub fn is_trusted(name: &str) -> bool {
     TRUSTED.iter().any(|t| t.eq_ignore_ascii_case(name))
 }
@@ -45,8 +52,11 @@ fn sync_signer(name: &str) -> Option<&'static str> {
 /// cannot be read is taken as genuine; a sync tool never is.
 pub fn genuine(name: &str, exe: Option<&Path>) -> bool {
     let Some(p) = exe else {
-        return !is_sync(name);
+        return !is_sync(name) && !is_webview(name);
     };
+    if is_webview(name) {
+        return in_program_files(p);
+    }
     match sync_signer(name) {
         // A renamed genuine program is signed too: outside Program Files, the signed
         // version info must also give this file name.
@@ -350,6 +360,12 @@ mod tests {
             Some(&sys.join(r"spool\drivers\color\SearchIndexer.exe"))
         ));
         assert!(genuine("MsMpEng.exe", None));
+        let view = r"Microsoft\EdgeWebView\Application\1.2.3.4\msedgewebview2.exe";
+        let real = Path::new(r"C:\Program Files (x86)").join(view);
+        assert!(genuine("msedgewebview2.exe", Some(&real)));
+        let fake = std::env::temp_dir().join("msedgewebview2.exe");
+        assert!(!genuine("msedgewebview2.exe", Some(&fake)));
+        assert!(!genuine("msedgewebview2.exe", None));
         assert!(is_explorer(
             "Explorer.EXE",
             Some(&sys.with_file_name("explorer.exe"))

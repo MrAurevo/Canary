@@ -4,16 +4,17 @@
 //! Which program touched the trap? Windows does not say without admin rights, so
 //! Canary samples the bytes each process writes and names the biggest recent writer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::trust::{self, is_explorer, is_sync, is_trusted};
+use super::trust::{self, is_explorer, is_sync, is_trusted, is_webview};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IoSample {
     pub pid: u32,
+    pub parent: Option<u32>,
     pub name: String,
     pub exe: Option<PathBuf>,
     pub start_time: u64,
@@ -56,6 +57,9 @@ impl Ranking {
     }
 }
 
+/// How many other writers the alert names.
+const OTHERS: usize = 3;
+
 /// Rank writers between two samples.
 pub fn rank(before: &[IoSample], after: &[IoSample], self_pid: u32) -> Ranking {
     rank_with(before, after, self_pid, &|s| {
@@ -83,6 +87,27 @@ pub fn rank_with(
             (d > 0 && s.pid != 0 && s.pid != 4 && s.pid != self_pid).then_some((s, d))
         })
         .collect();
+    // The processes that draw Canary's own windows: started by Canary, directly or by another
+    // of them. Those of other apps, or a program that only takes the name, stay in the list.
+    let by_pid: HashMap<u32, &IoSample> = after.iter().map(|s| (s.pid, s)).collect();
+    let own_view = |s: &IoSample| {
+        let mut p = s;
+        for _ in 0..8 {
+            if !is_webview(&p.name) || !genuine(p) {
+                return false;
+            }
+            match p.parent {
+                Some(id) if id == self_pid => return true,
+                Some(id) => match by_pid.get(&id) {
+                    Some(x) => p = x,
+                    None => return false,
+                },
+                None => return false,
+            }
+        }
+        false
+    };
+    writers.retain(|(s, _)| !own_view(s));
     // A file named OneDrive.exe in a temp folder is not OneDrive.
     let trusted = |s: &IoSample| is_trusted(&s.name) && genuine(s);
     let sync_wrote = writers.iter().any(|(s, _)| is_sync(&s.name) && trusted(s));
@@ -97,6 +122,15 @@ pub fn rank_with(
         start_time: s.start_time,
         written_delta: *d,
     };
+    // Several processes of one program: named once, so they don't push another one out.
+    let mut seen = HashSet::new();
+    let others: Vec<Suspect> = writers
+        .iter()
+        .skip(1)
+        .filter(|(s, _)| seen.insert((s.name.to_lowercase(), s.exe.clone())))
+        .take(OTHERS)
+        .map(to_suspect)
+        .collect();
     match writers.first() {
         Some(top) => Ranking {
             verdict: if is_explorer(&top.0.name, top.0.exe.as_deref()) {
@@ -105,7 +139,7 @@ pub fn rank_with(
                 Verdict::Process
             },
             top: Some(to_suspect(top)),
-            others: writers.iter().skip(1).take(2).map(to_suspect).collect(),
+            others,
         },
         None if sync_wrote => Ranking {
             verdict: Verdict::SyncOnly,
@@ -153,6 +187,7 @@ impl Sampler {
             .values()
             .map(|p| IoSample {
                 pid: p.pid().as_u32(),
+                parent: p.parent().map(|x| x.as_u32()),
                 name: p.name().to_string_lossy().into_owned(),
                 // Windows may give no path: an empty one is not a location.
                 exe: p
@@ -214,6 +249,7 @@ mod tests {
     fn s(pid: u32, name: &str, start: u64, written: u64) -> IoSample {
         IoSample {
             pid,
+            parent: None,
             name: name.into(),
             exe: None,
             start_time: start,
@@ -225,6 +261,7 @@ mod tests {
     fn fake_sync_tool_is_a_suspect() {
         let s = |pid, name: &str, w| IoSample {
             pid,
+            parent: None,
             name: name.into(),
             exe: None,
             start_time: 1,
@@ -258,7 +295,7 @@ mod tests {
         assert_eq!(r.top.as_ref().unwrap().name, "evil.exe");
         assert_eq!(r.top.unwrap().written_delta, 9_000_000);
         let others: Vec<_> = r.others.iter().map(|o| o.name.as_str()).collect();
-        assert_eq!(others, ["a.exe", "c.exe"]);
+        assert_eq!(others, ["a.exe", "c.exe", "d.exe"]);
     }
 
     #[test]
@@ -366,5 +403,49 @@ mod tests {
         let (b, a) = sm.span(5);
         let r = rank(&b, &a, 0);
         assert_eq!(r.top.unwrap().name, "evil.exe");
+    }
+
+    /// Canary is pid 1; its window is pid 2, with a helper process, pid 3.
+    fn views() -> Vec<IoSample> {
+        let v = |pid, parent, w| IoSample {
+            parent: Some(parent),
+            ..s(pid, "msedgewebview2.exe", 1, w)
+        };
+        vec![
+            v(2, 1, 900),
+            v(3, 2, 800),
+            v(12, 11, 700), // the window of another app
+            v(13, 12, 600),
+            s(11, "other.exe", 1, 5),
+            s(20, "evil.exe", 1, 4),
+        ]
+    }
+
+    #[test]
+    fn rank_leaves_out_canarys_own_window_only() {
+        let r = rank_with(&[], &views(), 1, &|_| true);
+        assert_eq!(r.top.unwrap().pid, 12);
+        let others: Vec<_> = r.others.iter().map(|o| o.pid).collect();
+        assert_eq!(others, [13, 11, 20]);
+    }
+
+    #[test]
+    fn a_program_that_only_takes_the_window_name_is_a_suspect() {
+        let r = rank_with(&[], &views(), 1, &|_| false);
+        assert_eq!(r.top.unwrap().pid, 2);
+    }
+
+    #[test]
+    fn others_name_a_program_once() {
+        let a = [
+            s(1, "top.exe", 1, 100),
+            s(2, "busy.exe", 1, 90),
+            s(3, "Busy.exe", 1, 80),
+            s(4, "busy.exe", 1, 70),
+            s(5, "evil.exe", 1, 10),
+        ];
+        let r = rank(&[], &a, 0);
+        let others: Vec<_> = r.others.iter().map(|o| o.pid).collect();
+        assert_eq!(others, [2, 5]);
     }
 }
