@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 Security and reliability fixes.
 
@@ -12,6 +12,8 @@ Security and reliability fixes.
 - Bait file names now differ from one PC to another. Existing bait files are renamed at the first start, unless they were changed.
 - "Stop as administrator" now runs the Windows taskkill tool instead of Canary itself, and tells whether the program really stopped.
 - The alert says that the suspect is a guess and names up to three other programs that were writing, each once. Canary's own window is no longer among them.
+
+Windows builds are not code-signed; SmartScreen may warn. Each asset is listed with its SHA-256 in `SHA256SUMS.txt`.
 
 ## 0.1.1
 
