@@ -56,6 +56,9 @@ impl Rig {
     }
 }
 
+/// Tests that check who wrote the most: one at a time, or each sees the writer of the other.
+static BIG_WRITER: Mutex<()> = Mutex::new(());
+
 const SEED: &str = "test-pc";
 const PWD: BaitKind = BaitKind::Txt;
 const XLSX: BaitKind = BaitKind::Xlsx;
@@ -73,6 +76,7 @@ fn no_more(rx: &Receiver<Incident>, secs: u64) {
 
 #[test]
 fn engine_detects_fake_ransomware() {
+    let _alone = BIG_WRITER.lock().unwrap_or_else(|e| e.into_inner());
     let rig = Rig::new();
     let (e, rx) = rig.start();
     std::thread::sleep(Duration::from_millis(2500)); // let the sampler collect a baseline
@@ -377,6 +381,7 @@ fn engine_remove_keeps_a_trap_the_user_edited() {
 
 #[test]
 fn engine_fake_sync_tool_is_named_as_the_suspect() {
+    let _alone = BIG_WRITER.lock().unwrap_or_else(|e| e.into_inner());
     let rig = Rig::new();
     let (e, rx) = rig.start();
     std::thread::sleep(Duration::from_millis(2500)); // let the sampler collect a baseline
