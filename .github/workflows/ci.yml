@@ -20,4 +20,19 @@ permissions:
 
 jobs:
   ci:
-    uses: Mr-Aurevo-X/DevTree-CI/.github/workflows/rust.yml@main
+    # Commit précis, pas « main » : un changement là-bas ne s'applique ici qu'après relecture.
+    uses: Mr-Aurevo-X/DevTree-CI/.github/workflows/rust.yml@b08e033e5f1ab8be91cc40d22d68859d586a78a7 # 2026-12-22
+
+  # Failles connues (RustSec) dans les dépendances de Cargo.lock.
+  audit:
+    name: Dépendances (cargo audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cargo audit
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit --file src-tauri/Cargo.lock
